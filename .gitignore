@@ -1,0 +1,23 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# Tauri build outputs
+src-tauri/target
+src-tauri/gen/schemas
+
+# FFmpeg binaries are fetched into FFmpegBin (see scripts/fetch-ffmpeg.mjs),
+# not committed. Replace them there to upgrade; the tool picks them up.
+FFmpegBin/*
+!FFmpegBin/README.md

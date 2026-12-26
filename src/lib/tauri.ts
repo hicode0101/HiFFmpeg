@@ -1,0 +1,206 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
+export interface AppConfig {
+  language: string;
+  theme: string;
+  /** Folder holding ffmpeg/ffprobe; "" = auto detect (FFmpegBin, then PATH). */
+  ffmpegDir: string;
+}
+
+/** Which ffmpeg/ffprobe will run and which version they report. */
+export interface FfmpegStatus {
+  ffmpeg: string | null;
+  ffprobe: string | null;
+  dir: string | null;
+  /** custom | bundled | path */
+  source: string;
+  version: string | null;
+  banner: string | null;
+  customDir: string;
+  error: string | null;
+}
+
+export interface PathEntry {
+  path: string;
+  name: string;
+  isDir: boolean;
+  /** File size in bytes (0 for folders). */
+  size: number;
+}
+
+export interface DeviceList {
+  audio: string[];
+  video: string[];
+}
+
+export interface TaskSpec {
+  id: string;
+  args: string[];
+  /** Directory created (recursively) before ffmpeg starts. */
+  outputDir?: string;
+}
+
+export interface Progress {
+  outTime: number;
+  frame: number | null;
+  fps: number | null;
+  sizeKb: number | null;
+  bitrateKbps: number | null;
+  speed: number | null;
+}
+
+export type LogKind = "info" | "warn" | "error" | "progress";
+
+export interface LogEvent {
+  id: string;
+  line: string;
+  kind: LogKind;
+  progress: Progress | null;
+}
+
+export interface DoneEvent {
+  id: string;
+  code: number | null;
+  stopped: boolean;
+}
+
+export interface DragDropPayload {
+  type: "enter" | "over" | "drop" | "leave";
+  paths?: string[];
+  position?: { x: number; y: number };
+}
+
+export interface FileFilter {
+  name: string;
+  extensions: string[];
+}
+
+/** True when running inside the Tauri webview (vs. a plain browser). */
+export function isTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/** Open an external URL with the system browser (window.open in plain browsers). */
+export async function openExternal(url: string): Promise<void> {
+  if (isTauri()) {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+  } else {
+    window.open(url, "_blank", "noopener");
+  }
+}
+
+export const api = {
+  getConfig: () => invoke<AppConfig>("get_config"),
+  saveConfig: (config: AppConfig) => invoke<void>("save_config", { config }),
+  appVersion: () => invoke<string>("app_version"),
+  ffmpegStatus: () => invoke<FfmpegStatus>("ffmpeg_status"),
+  probeMedia: (path: string) =>
+    invoke<Record<string, unknown> | null>("probe_media", { path }),
+  listAudioDevices: () => invoke<DeviceList>("list_audio_devices"),
+  classifyPaths: (paths: string[]) =>
+    invoke<PathEntry[]>("classify_paths", { paths }),
+  listDir: (path: string, exts: string[]) =>
+    invoke<PathEntry[]>("list_dir", { path, exts }),
+  openPath: (path: string, reveal = false) =>
+    invoke<void>("open_path", { path, reveal }),
+  writeTextFile: (path: string, content: string) =>
+    invoke<void>("write_text_file", { path, content }),
+  defaultOutputDir: () => invoke<string>("default_output_dir"),
+  startTask: (task: TaskSpec) => invoke<void>("start_task", { task }),
+  stopTask: (id: string, force = false) =>
+    invoke<boolean>("stop_task", { id, force }),
+};
+
+/** Subscribe to one line of ffmpeg output. Resolves null outside Tauri. */
+export async function onFfmpegLog(
+  handler: (event: LogEvent) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauri()) return null;
+  return listen<LogEvent>("ffmpeg://log", (ev) => handler(ev.payload));
+}
+
+/** Subscribe to a finished task. Resolves null outside Tauri. */
+export async function onFfmpegDone(
+  handler: (event: DoneEvent) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauri()) return null;
+  return listen<DoneEvent>("ffmpeg://done", (ev) => handler(ev.payload));
+}
+
+/** Subscribe to OS drag & drop (Tauri intercepts HTML5 drops on its window). */
+export async function onDragDrop(handlers: {
+  enter: () => void;
+  leave: () => void;
+  drop: (paths: string[]) => void;
+}): Promise<UnlistenFn | null> {
+  if (!isTauri()) return null;
+  return getCurrentWindow().onDragDropEvent((event) => {
+    const payload = event.payload as DragDropPayload;
+    if (payload.type === "enter") handlers.enter();
+    else if (payload.type === "drop") {
+      handlers.leave();
+      handlers.drop(payload.paths ?? []);
+    } else handlers.leave();
+  });
+}
+
+function acceptString(filters?: FileFilter[]): string {
+  return (filters ?? []).flatMap((f) => f.extensions.map((e) => `.${e}`)).join(",");
+}
+
+/**
+ * Plain-browser fallback: a hidden `<input type="file">` so the UI stays
+ * testable without Tauri. Only file names come back (no real paths).
+ */
+function browserPick(accept: string, multiple: boolean): Promise<string[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = multiple;
+    if (accept) input.accept = accept;
+    input.style.display = "none";
+    document.body.appendChild(input);
+    const done = (files: string[]) => {
+      input.remove();
+      resolve(files);
+    };
+    input.onchange = () => done(Array.from(input.files ?? []).map((f) => f.name));
+    input.oncancel = () => done([]);
+    input.click();
+  });
+}
+
+/** Pick one or more files with the native dialog. */
+export async function pickFiles(
+  filters?: FileFilter[],
+  multiple = true,
+): Promise<string[]> {
+  if (!isTauri()) return browserPick(acceptString(filters), multiple);
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const result = await open({ multiple, filters, directory: false });
+  if (!result) return [];
+  const list = Array.isArray(result) ? result : [result];
+  return list.filter((p): p is string => typeof p === "string");
+}
+
+/** Pick a folder with the native dialog. */
+export async function pickFolder(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const result = await open({ multiple: false, directory: true });
+  return typeof result === "string" ? result : null;
+}
+
+/** Choose an output file with the native save dialog. */
+export async function pickSaveFile(
+  defaultName: string,
+  filters?: FileFilter[],
+): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  const result = await save({ defaultPath: defaultName, filters });
+  return typeof result === "string" ? result : null;
+}
