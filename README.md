@@ -4,7 +4,7 @@
 
 **Rust + Tauri 2 + Vue 3 打造的 FFmpeg 桌面工具**
 
-添加或拖入文件 · 场景化参数配置 · 一键转换 · 实时日志控制台 · 可随时替换升级 FFmpeg
+添加或拖入文件 · 任务类型一键建单 · 队列一键执行（并行数可调） · 实时日志控制台 · 可随时替换升级 FFmpeg
 
 ![Rust](https://img.shields.io/badge/Rust-stable-DEA584?logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2.x-24C8D8?logo=tauri&logoColor=white)
@@ -18,13 +18,14 @@
 
 ## 简介
 
-一个 Windows 11 Fluent 风格的 FFmpeg 图形界面工具：把常用的格式转换场景整理成**预设**，选场景、填参数、点开始即可。每条命令都按 [FFmpeg 官方文档](https://ffmpeg.org/ffmpeg.html) 的标准参数生成，并在界面上完整预览，可直接复制到终端使用。
+一个 Windows 11 Fluent 风格的 FFmpeg 图形界面工具：把常用的格式转换场景整理成**任务类型**，选类型、拖入文件、填参数后加入队列；队列里的任务可以逐个执行，也可以一键全部执行（同时执行的任务数可在设置里调整），每条命令都按 [FFmpeg 官方文档](https://ffmpeg.org/ffmpeg.html) 的标准参数生成，并在界面上完整预览，可直接复制到终端使用。
 
-- **添加 / 拖入文件**：支持文件对话框、文件夹、整窗拖放（拖入文件夹会自动展开其中的媒体文件），自动用 ffprobe 读取时长、分辨率、码率
-- **场景化参数**：14 个预设覆盖转封装、转码、剪辑、旋转、合并、提取音频、去音轨、水印、GIF、截图、图片合成、录屏、网络流录制与自定义命令
-- **批量队列**：多个文件顺序执行，逐任务显示进度、速度与输出路径，失败可一键重试
-- **实时日志控制台**：FFmpeg 的输出逐行实时显示（命令 / 信息 / 警告 / 错误分色），进度行像终端一样原地刷新，可筛选任务、复制、保存
-- **优雅停止**：停止时向 FFmpeg 发送 `q`，让它写完文件尾部（MP4 不会损坏）——编码器刷帧需要一点时间（x265 可能几十秒），期间界面显示"正在停止…"，随时可改为"强制结束"
+- **添加 / 拖入文件**：支持文件对话框、文件夹、整窗拖放——拖到某个任务类型上直接打开它的设置对话框，拖到空白处先选任务类型；拖入文件夹会自动展开其中的媒体文件，自动用 ffprobe 读取时长、分辨率、码率
+- **任务类型即图标**：14 个任务类型（转封装、转码、剪辑、旋转、合并、提取音频、去音轨、水印、GIF、截图、图片合成、录屏、网络流录制与自定义命令）以"图标 + 名称"的网格呈现，点击弹出对应的任务设置对话框（输入文件、参数、输出目录、命令预览）
+- **任务队列**：添加的任务按列表顺序排在队列页，可单个点击"执行"，也可一键"开始全部"；默认同时执行 1 个（在"设置 → 并行任务数"里可调 1–16），每个任务携带自己的参数快照，可编辑、重试、移除；"清空列表"会先弹出确认
+- **实时日志控制台**：FFmpeg 的输出逐行实时显示（命令 / 信息 / 警告 / 错误分色），进度行像终端一样原地刷新，可筛选任务、复制、保存；可折叠成一条标题栏，折叠时仍显示最新一行日志
+- **优雅停止**：停止时向 FFmpeg 发送 `q`，让它写完文件尾部（MP4 不会损坏）——编码器刷帧需要一点时间（x265 可能几十秒），期间界面显示"正在停止…"，随时可点红色按钮改为"强制结束"；单个任务的"停止"只停该任务，队列继续；"停止全部"会让剩余任务保持等待
+- **开始 / 停止快捷键**：在"设置 → 快捷键"里点击输入框直接按键录入（默认开始 `Ctrl+Enter`、停止 `Ctrl+Q`），按钮提示和任务菜单右侧都会显示；停止快捷键只做优雅停止，不会强制结束
 - **FFmpeg 可替换**：二进制放在 `FFmpegBin/` 目录，工具自动查找调用；替换文件即可升级，无需重新打包
 
 > AI 编码助手的项目规范约束见 [AGENTS.md](AGENTS.md)。需求来源与场景清单见 [FFmpeg.docx](FFmpeg.docx)。
@@ -163,17 +164,20 @@ HiFFmpeg/
 │  ├─ main.ts                      # 引导：加载设置 → 应用主题 → 加载语言 → 挂载 → 后台探测 FFmpeg
 │  ├─ App.vue                      # NConfigProvider（主题/语言接线）+ NMessageProvider（根组件只放 Provider）
 │  ├─ components/
-│  │  ├─ AppShell.vue              # 窗口骨架：工作区 / 控制台分栏、拖放遮罩、FFmpeg 事件订阅
+│  │  ├─ AppShell.vue              # 窗口骨架：两个主 Tab（新建任务 / 任务队列）+ 右上角开始全部 / 红色停止、控制台分栏（可折叠）、拖放遮罩、FFmpeg 事件订阅、快捷键分发
 │  │  ├─ TitleBar.vue              # 自绘标题栏（窗口控制按钮）
-│  │  ├─ MenuBar.vue               # 菜单栏（文件 / 任务 / 帮助 + 快捷按钮）
+│  │  ├─ MenuBar.vue               # 菜单栏（文件 / 任务 / 帮助 + 快捷按钮；菜单项右侧显示快捷键）
 │  │  ├─ StatusBar.vue             # 状态栏（运行状态 / FFmpeg 版本徽标 / 版本号）
-│  │  ├─ PresetList.vue            # 左侧场景导航（按分类分组）
-│  │  ├─ TaskPanel.vue             # 任务面板（拖放区、任务行、进度、输出操作）
-│  │  ├─ ParamPanel.vue            # 参数面板（表单、输出设置、命令预览、开始 / 停止）
+│  │  ├─ TaskTypeGrid.vue          # 任务类型网格（图标 + 名称的瓷砖，按分类分组，拖放目标）
+│  │  ├─ TaskDialog.vue            # 任务设置对话框（输入文件、参数表单、输出目录、命令预览）
+│  │  ├─ TypeChooserDialog.vue     # 选择任务类型对话框（拖入 / 选取文件后先选类型）
+│  │  ├─ TaskQueue.vue             # 任务队列页（单任务执行 / 停止 / 编辑 / 重试 / 移除、清空确认）
+│  │  ├─ ConfirmDialog.vue         # 通用确认对话框（破坏性操作先确认）
 │  │  ├─ FieldRenderer.vue         # 按 PresetField 声明渲染单个表单控件
 │  │  ├─ AudioDeviceSelect.vue     # DirectShow 音频设备多选（录屏）
-│  │  ├─ LogConsole.vue            # 实时日志控制台（筛选、自动滚动、复制、保存）
-│  │  ├─ SettingsDialog.vue        # 设置弹窗（主题、语言、FFmpeg 目录）
+│  │  ├─ LogConsole.vue            # 实时日志控制台（筛选、自动滚动、复制、保存，可折叠为标题栏）
+│  │  ├─ SettingsDialog.vue        # 设置弹窗（主题、语言、开始 / 停止快捷键、并行任务数、FFmpeg 目录）
+│  │  ├─ HotkeyInput.vue           # 快捷键录入框（点击后按键录入、校验、清除）
 │  │  ├─ AboutDialog.vue           # 关于弹窗
 │  │  ├─ DialogCard.vue            # 弹窗统一基础组件（NModal + 拖拽/缩放）
 │  │  ├─ ResizeHandles.vue         # 弹窗边缘/四角缩放热区
@@ -181,6 +185,7 @@ HiFFmpeg/
 │  ├─ lib/
 │  │  ├─ presets.ts                # ★ 场景定义（声明式字段）+ 命令构建器
 │  │  ├─ ffargs.ts                 # 参数引号 / 令牌化 / 滤镜字符串转义
+│  │  ├─ hotkeys.ts                # 开始 / 停止快捷键的规范化、校验、匹配与显示
 │  │  ├─ media.ts                  # 媒体扩展名集合 + ffprobe 结果归一化
 │  │  ├─ paths.ts                  # 路径拆分 / 拼接 / URL 取名
 │  │  ├─ time.ts                   # 时间解析与格式化、文件大小
@@ -192,12 +197,13 @@ HiFFmpeg/
 │  │  ├─ tauri.ts                  # invoke 封装（api 对象）、原生对话框、事件订阅
 │  │  └─ icons.ts                  # Fluent 风格 SVG path 集合
 │  ├─ stores/
-│  │  ├─ tasks.ts                  # ★ 任务队列与执行器（构建命令 → 启动 → 等待完成事件）
+│  │  ├─ tasks.ts                  # ★ 任务队列与并行调度器（任务携带参数快照；构建命令 → 预检 → 启动 → 等待完成事件）
+│  │  ├─ newTask.ts                # 新建任务流程：类型选择、任务设置对话框的暂存输入、参数快照入队
 │  │  ├─ console.ts                # 控制台日志缓冲（进度行合并、上限 5000 条）
-│  │  ├─ preset.ts                 # 当前场景、各场景参数值、输出设置
+│  │  ├─ preset.ts                 # 各任务类型的参数草稿、输出目录与覆盖设置
 │  │  ├─ ffmpeg.ts                 # FFmpeg 探测状态
 │  │  ├─ settings.ts               # 设置状态：加载 / 更新 / 持久化
-│  │  └─ ui.ts                     # 瞬时 UI 状态（弹窗开关等）
+│  │  └─ ui.ts                     # 瞬时 UI 状态（主 Tab、弹窗开关、控制台折叠等）
 │  ├─ theme/
 │  │  └─ fluent.ts                 # Naive UI 浅色/深色 GlobalThemeOverrides
 │  └─ styles/
@@ -210,7 +216,7 @@ HiFFmpeg/
    └─ src/
       ├─ main.rs
       ├─ lib.rs                    # Builder：插件 / 状态 / 命令注册 / 退出时结束 FFmpeg 进程
-      ├─ config.rs                 # AppConfig：读写 {app_data_dir}/config.json（language / theme / ffmpegDir）
+      ├─ config.rs                 # AppConfig：读写 {app_data_dir}/config.json（language / theme / ffmpegDir / hotkeyStart / hotkeyStop / maxConcurrent）
       ├─ ffmpeg.rs                 # ★ FFmpeg 目录解析（候选顺序、嵌套搜索）与版本读取
       ├─ jobs.rs                   # ★ 任务进程：spawn、逐行读取输出并发事件、优雅停止 / 强制结束
       └─ commands/mod.rs           # IPC 命令：配置 / 版本 / FFmpeg 状态 / ffprobe / 设备列表 / 路径工具
@@ -220,7 +226,7 @@ HiFFmpeg/
 
 ## 📖 常见开发指南
 
-**新增一个转换场景**：在 `src/lib/presets.ts` 的 `PRESETS` 里加一个 `Preset`——声明 `id` / `category` / `icon` / `input` / `accepts` / `fields`（声明式表单）和 `build()`（返回 argv 数组）；再在两份语言包补 `preset.<id>.name/desc`、`field.*`、`opt.*` 文案。`ParamPanel` 会自动渲染表单与命令预览，无需改组件。参数一律按 [官方文档](https://ffmpeg.org/ffmpeg.html) 的语义书写，并把 argv 作为数组传给 Rust（不经过 shell）。
+**新增一个转换场景**：在 `src/lib/presets.ts` 的 `PRESETS` 里加一个 `Preset`——声明 `id` / `category` / `icon` / `input` / `accepts` / `fields`（声明式表单）和 `build()`（返回 argv 数组）；再在两份语言包补 `preset.<id>.name/desc`、`field.*`、`opt.*` 文案。任务类型网格与任务设置对话框会自动渲染它，无需改组件。参数一律按 [官方文档](https://ffmpeg.org/ffmpeg.html) 的语义书写，并把 argv 作为数组传给 Rust（不经过 shell）。
 
 **新增 Tauri 命令（IPC）**：① `src-tauri/src/commands/mod.rs` 写 `#[tauri::command]`（会阻塞的加 `(async)`，放到线程池执行）→ ② `lib.rs` 的 `invoke_handler!` 注册 → ③ `src/lib/tauri.ts` 的 `api` 对象封装，组件内调用。
 

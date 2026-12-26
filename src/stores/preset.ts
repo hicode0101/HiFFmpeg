@@ -1,9 +1,12 @@
 import { reactive } from "vue";
-import { DEFAULT_PRESET_ID, PRESETS, defaultValues, presetById, type Values } from "@/lib/presets";
+import { PRESETS, defaultValues, presetById, type Values } from "@/lib/presets";
 
-/** Selected scenario, its field values and the shared output settings. */
+/**
+ * Draft settings of the task dialog. The dialog opens a preset with the
+ * values it had last time a task of that type was added; a cancelled dialog
+ * puts them back.
+ */
 export const presetState = reactive({
-  currentId: DEFAULT_PRESET_ID,
   values: Object.fromEntries(PRESETS.map((p) => [p.id, defaultValues(p)])) as Record<string, Values>,
   /** Output folder; empty = next to the source. */
   outputDir: "",
@@ -12,7 +15,7 @@ export const presetState = reactive({
   showAdvanced: false,
 });
 
-/** Field values of a preset (created on first use so they persist while switching). */
+/** Draft field values of a preset (created on first use so they persist). */
 export function currentValues(presetId: string): Values {
   if (!presetState.values[presetId]) {
     presetState.values[presetId] = defaultValues(presetById(presetId));

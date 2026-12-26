@@ -6,6 +6,7 @@ import { api, isTauri, pickSaveFile } from "@/lib/tauri";
 import { useReport } from "@/lib/useReport";
 import { clearLog, consoleState, formatLogText } from "@/stores/console";
 import { taskName, tasks } from "@/stores/tasks";
+import { ui } from "@/stores/ui";
 import Icon from "./Icon.vue";
 
 // Real-time ffmpeg output. Progress lines are coalesced by the console
@@ -62,6 +63,27 @@ watch(
   },
 );
 
+// Folded down to its header, the console still shows the latest line.
+const lastEntry = computed(() => entries.value[entries.value.length - 1] ?? null);
+
+// The body leaves the layout while folded (and its scroll position with
+// it), so it is put back on unfolding: to the end when it was following.
+let savedScrollTop = 0;
+watch(
+  () => ui.consoleCollapsed,
+  (collapsed) => {
+    if (collapsed) {
+      savedScrollTop = body.value?.scrollTop ?? 0;
+      return;
+    }
+    void nextTick(() => {
+      if (!body.value) return;
+      if (consoleState.autoScroll && atBottom) scrollToBottom();
+      else body.value.scrollTop = savedScrollTop;
+    });
+  },
+);
+
 async function copy(): Promise<void> {
   if (!entries.value.length) return;
   try {
@@ -86,9 +108,21 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <section class="console">
+  <section class="console" :class="{ collapsed: ui.consoleCollapsed }">
     <header class="console-header">
+      <button
+        type="button"
+        class="collapse-btn"
+        :title="t(ui.consoleCollapsed ? 'console.expand' : 'console.collapse')"
+        @click="ui.consoleCollapsed = !ui.consoleCollapsed"
+      >
+        <Icon :name="ui.consoleCollapsed ? 'chevronUp' : 'chevronDown'" :size="14" />
+      </button>
       <span class="console-title"><Icon name="terminal" :size="15" />{{ t("console.title") }}</span>
+      <!-- Latest line, so folded output (and errors) stay in sight -->
+      <span v-if="ui.consoleCollapsed" class="console-peek" :class="lastEntry?.kind" :title="lastEntry?.text">
+        {{ lastEntry?.text ?? t("console.empty") }}
+      </span>
       <NSelect
         class="task-filter"
         :value="consoleState.filterTaskId"
@@ -145,8 +179,26 @@ async function save(): Promise<void> {
   align-items: center;
   gap: 12px;
   height: 36px;
-  padding: 0 10px 0 14px;
+  padding: 0 10px 0 4px;
   border-bottom: 1px solid var(--stroke);
+}
+
+.collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.collapse-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .console-title {
@@ -155,6 +207,41 @@ async function save(): Promise<void> {
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
+}
+
+.console-peek {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.console-peek.cmd {
+  color: var(--accent);
+  font-weight: 600;
+}
+.console-peek.error {
+  color: var(--danger);
+}
+.console-peek.warn {
+  color: var(--warning);
+}
+.console-peek.success {
+  color: var(--success);
+}
+.console-peek.system {
+  color: var(--text-tertiary);
+}
+
+/* Folded: only the header stays, and it is now the bottom edge of the workspace */
+.console.collapsed .console-header {
+  border-bottom: none;
+}
+.console.collapsed .console-body {
+  display: none;
 }
 
 .task-filter {

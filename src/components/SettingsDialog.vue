@@ -1,16 +1,26 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NButton, NInput, NSelect } from "naive-ui";
+import { NButton, NInput, NInputNumber, NSelect } from "naive-ui";
 import { useI18n } from "vue-i18n";
 import { api, isTauri, openExternal, pickFolder } from "@/lib/tauri";
 import { APP_FFMPEG_DOWNLOAD } from "@/lib/appInfo";
 import { useReport } from "@/lib/useReport";
+import { DEFAULT_HOTKEYS } from "@/lib/hotkeys";
 import { ffmpeg, ffmpegReady, refreshFfmpeg } from "@/stores/ffmpeg";
 import { ui } from "@/stores/ui";
-import { settings, updateFfmpegDir, updateLanguage, updateTheme } from "@/stores/settings";
+import {
+  MAX_CONCURRENT,
+  settings,
+  updateFfmpegDir,
+  updateHotkey,
+  updateLanguage,
+  updateMaxConcurrent,
+  updateTheme,
+} from "@/stores/settings";
 import type { LangOption } from "@/lib/i18n";
 import type { ThemeOption } from "@/lib/theme";
 import DialogCard from "./DialogCard.vue";
+import HotkeyInput from "./HotkeyInput.vue";
 import Icon from "./Icon.vue";
 
 const { t } = useI18n();
@@ -33,6 +43,18 @@ function onThemeChange(value: string | number): void {
 
 function onLanguageChange(value: string | number): void {
   void updateLanguage(String(value) as LangOption);
+}
+
+// ---- Start / stop shortcuts ----
+
+function onHotkeyChange(action: "start" | "stop", value: string): void {
+  void updateHotkey(action, value);
+}
+
+// ---- Parallel tasks ----
+
+function onConcurrencyChange(value: number | null): void {
+  void updateMaxConcurrent(value ?? 1);
 }
 
 // ---- FFmpeg location ----
@@ -136,6 +158,59 @@ async function openFfmpegDir(): Promise<void> {
       />
     </div>
 
+    <!-- Start / stop shortcuts -->
+    <div class="setting-row">
+      <span class="row-icon"><Icon name="play" :size="20" /></span>
+      <div class="row-text">
+        <div class="row-label">{{ t("settings.hotkeyStart") }}</div>
+        <div class="row-hint">{{ t("settings.hotkeyStartHint") }}</div>
+      </div>
+      <NButton
+        v-if="settings.hotkeyStart !== DEFAULT_HOTKEYS.start"
+        size="small"
+        quaternary
+        @click="onHotkeyChange('start', DEFAULT_HOTKEYS.start)"
+      >
+        {{ t("settings.hotkeyReset") }}
+      </NButton>
+      <HotkeyInput :value="settings.hotkeyStart" @update:value="(v) => onHotkeyChange('start', v)" />
+    </div>
+
+    <div class="setting-row">
+      <span class="row-icon danger"><Icon name="stop" :size="20" /></span>
+      <div class="row-text">
+        <div class="row-label">{{ t("settings.hotkeyStop") }}</div>
+        <div class="row-hint">{{ t("settings.hotkeyStopHint") }}</div>
+      </div>
+      <NButton
+        v-if="settings.hotkeyStop !== DEFAULT_HOTKEYS.stop"
+        size="small"
+        quaternary
+        @click="onHotkeyChange('stop', DEFAULT_HOTKEYS.stop)"
+      >
+        {{ t("settings.hotkeyReset") }}
+      </NButton>
+      <HotkeyInput :value="settings.hotkeyStop" @update:value="(v) => onHotkeyChange('stop', v)" />
+    </div>
+    <p class="hotkey-note">{{ t("settings.hotkeyNote") }}</p>
+
+    <!-- Parallel tasks: how many queue entries run at the same time -->
+    <div class="setting-row">
+      <span class="row-icon"><Icon name="stack" :size="20" /></span>
+      <div class="row-text">
+        <div class="row-label">{{ t("settings.concurrency") }}</div>
+        <div class="row-hint">{{ t("settings.concurrencyHint") }}</div>
+      </div>
+      <NInputNumber
+        class="row-number"
+        :value="settings.maxConcurrent"
+        :min="1"
+        :max="MAX_CONCURRENT"
+        size="small"
+        @update:value="onConcurrencyChange"
+      />
+    </div>
+
     <!-- FFmpeg location -->
     <div class="setting-row column">
       <div class="row-top">
@@ -200,7 +275,8 @@ async function openFfmpegDir(): Promise<void> {
   gap: 14px;
   padding: 14px 2px;
 }
-.setting-row + .setting-row {
+.setting-row + .setting-row,
+.hotkey-note + .setting-row {
   border-top: 1px solid var(--stroke);
 }
 .setting-row.column {
@@ -218,6 +294,10 @@ async function openFfmpegDir(): Promise<void> {
 .row-icon {
   display: inline-flex;
   color: var(--text-secondary);
+}
+/* The stop shortcut belongs to the red stop button */
+.row-icon.danger {
+  color: var(--danger);
 }
 
 .row-text {
@@ -241,6 +321,18 @@ async function openFfmpegDir(): Promise<void> {
 
 .row-select {
   width: 190px;
+}
+
+.row-number {
+  width: 110px;
+}
+
+.hotkey-note {
+  margin: 0;
+  padding: 8px 2px 12px 34px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
 }
 
 .ffmpeg-dir {

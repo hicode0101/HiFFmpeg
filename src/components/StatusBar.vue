@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { api, isTauri } from "@/lib/tauri";
 import { ffmpeg, ffmpegChecked, ffmpegReady, shortFfmpegVersion } from "@/stores/ffmpeg";
 import { ui } from "@/stores/ui";
-import { tasks, taskName } from "@/stores/tasks";
+import { isRunning, isStopping, runningCount, runningTasks, taskName } from "@/stores/tasks";
 import Icon from "./Icon.vue";
 
 const { t } = useI18n();
@@ -22,7 +22,7 @@ onMounted(async () => {
 const tone = computed(() => {
   if (!isTauri() || !ffmpegChecked.value) return "off";
   if (!ffmpegReady.value) return "danger";
-  if (tasks.running) return tasks.stopping ? "warning" : "accent";
+  if (isRunning.value) return isStopping.value ? "warning" : "accent";
   return "success";
 });
 
@@ -30,10 +30,12 @@ const statusText = computed(() => {
   if (!isTauri()) return t("status.browserMode");
   if (!ffmpegChecked.value) return t("status.ffmpegChecking");
   if (!ffmpegReady.value) return t("status.ffmpegMissing");
-  if (tasks.running) {
-    return tasks.stopping
-      ? t("status.stopping")
-      : t("status.running", { task: tasks.activeId ? taskName(tasks.activeId) : "" });
+  if (isRunning.value) {
+    if (isStopping.value) return t("status.stopping");
+    // Several tasks may run at once: name the one, or count them.
+    return runningCount.value > 1
+      ? t("status.runningMany", { count: runningCount.value })
+      : t("status.running", { task: taskName(runningTasks.value[0]?.id ?? null) });
   }
   return t("status.ready");
 });

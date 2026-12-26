@@ -138,6 +138,27 @@ body {
   min-width: 300px;
 }
 
+/* Label with its accelerator at the right edge ("Start all   Ctrl+Enter") */
+.n-dropdown-option-body__label > .menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.menu-row .menu-accel {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The task menu's "Stop" entry is red like its button. Naive colors an
+   option through these variables, which it sets on an ancestor element. */
+.n-dropdown-option-body.menu-danger {
+  --n-option-text-color: var(--danger);
+  --n-option-text-color-hover: var(--danger);
+  --n-prefix-color: var(--danger);
+}
+
 /* ---------- Toasts: Fluent bottom-right cards with a type-colored accent bar ---------- */
 
 body .n-message-container.n-message-container--bottom-right {

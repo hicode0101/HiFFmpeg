@@ -1,13 +1,18 @@
 {
   "app": {
     "name": "HiFFmpeg",
-    "presetList": "转换场景",
-    "dropHint": "松开鼠标以添加文件"
+    "dropHint": "松开鼠标以新建任务",
+    "dropOnType": "松开以新建：{type}"
+  },
+  "tabs": {
+    "create": "新建任务",
+    "queue": "任务队列"
   },
   "menu": {
     "file": "文件(F)",
     "tasks": "任务(T)",
     "help": "帮助(H)",
+    "newTask": "新建任务…",
     "addFiles": "添加文件…",
     "addFolder": "添加文件夹…",
     "settings": "设置",
@@ -52,11 +57,25 @@
     "redetect": "重新检测",
     "redetected": "已重新检测 FFmpeg",
     "redetectFailed": "仍未检测到 FFmpeg",
-    "ffmpegDownload": "获取 FFmpeg"
+    "ffmpegDownload": "获取 FFmpeg",
+    "hotkeyStart": "开始快捷键",
+    "hotkeyStartHint": "开始队列中的全部待执行任务",
+    "hotkeyStop": "停止快捷键",
+    "hotkeyStopHint": "停止全部正在执行的任务；不会强制结束",
+    "hotkeyNote": "点击输入框后按下组合键：需包含 Ctrl、Alt 或 Win（macOS 为 Cmd），或单独使用 Esc、F1–F24；录入时按 Backspace 清除",
+    "hotkeyCaptureHint": "点击后按下组合键",
+    "hotkeyCapture": "请按下快捷键…",
+    "hotkeyNone": "未设置",
+    "hotkeyReset": "恢复默认",
+    "hotkeyInvalid": "快捷键需包含 Ctrl、Alt 或 Win，或单独使用 Esc、F1–F24",
+    "hotkeyReserved": "该组合已被浏览器或编辑操作占用，请换一个",
+    "concurrency": "并行任务数",
+    "concurrencyHint": "同时执行的任务数量；1 表示按列表顺序逐个执行"
   },
   "status": {
     "ready": "就绪",
     "running": "运行中：{task}",
+    "runningMany": "运行中：{count} 个任务",
     "stopping": "正在停止…",
     "ffmpegMissing": "未找到 FFmpeg",
     "ffmpegChecking": "正在检测 FFmpeg…",
@@ -119,13 +138,11 @@
     },
     "screenRecord": {
       "name": "屏幕录制",
-      "desc": "使用 gdigrab 录制整个屏幕或指定区域，可同时录制 DirectShow 音频设备；停止后自动完成文件。",
-      "start": "开始录制"
+      "desc": "使用 gdigrab 录制整个屏幕或指定区域，可同时录制 DirectShow 音频设备；停止后自动完成文件。"
     },
     "streamRecord": {
       "name": "网络流录制",
-      "desc": "录制 RTMP / RTSP / HLS 等网络流到本地，可直接复制流或转码，并按时长分段保存。",
-      "start": "开始录制"
+      "desc": "录制 RTMP / RTSP / HLS 等网络流到本地，可直接复制流或转码，并按时长分段保存。"
     },
     "custom": {
       "name": "自定义命令",
@@ -308,7 +325,7 @@
     "ffmpegMissing": "未找到可用的 FFmpeg：请把 ffmpeg.exe 与 ffprobe.exe 放入 FFmpegBin 目录，或在设置中指定目录",
     "outputExists": "输出文件已存在：{file}（可开启“覆盖已存在的输出文件”）",
     "patternDetected": "已识别图片序列：{pattern}",
-    "queueStart": "开始执行 {count} 个任务（{preset}）",
+    "queueStart": "开始执行 {count} 个任务",
     "queueEnd": "执行结束：成功 {done}，失败 {failed}，停止 {stopped}",
     "taskDone": "转换完成：{file}",
     "taskStopped": "已手动停止：{file}",
@@ -316,14 +333,48 @@
     "forceStopping": "正在强制结束 FFmpeg 进程…"
   },
   "messages": {
-    "added": "已添加 {count} 个文件",
+    "added": "已添加 {count} 个任务",
     "ignored": "已忽略 {count} 个不支持的项",
     "batchDone": "执行完成：成功 {done}，失败 {failed}",
+    "batchDoneStopped": "执行完成：成功 {done}，失败 {failed}，停止 {stopped}",
     "batchFailed": "{count} 个任务执行失败，详见控制台",
+    "addFailed": "无法添加 {file}：{reason}",
+    "needInputs": "请先添加输入文件",
+    "taskUpdated": "任务已更新",
+    "taskBusy": "任务正在执行，无法修改",
     "copied": "已复制到剪贴板",
     "copyFailed": "复制失败",
     "saveFailed": "保存失败",
-    "openFailed": "无法打开该路径"
+    "openFailed": "无法打开该路径",
+    "stoppingPending": "正在等待 FFmpeg 写完文件；需要立即结束请点击“强制结束”"
+  },
+  "confirmDialog": {
+    "confirm": "确定",
+    "cancel": "取消"
+  },
+  "picker": {
+    "title": "选择任务类型",
+    "hint": "为 {count} 个项目选择任务类型",
+    "hintEmpty": "选择要新建的任务类型",
+    "cancel": "取消"
+  },
+  "taskDialog": {
+    "inputs": "输入文件",
+    "inputFolder": "图片文件夹",
+    "onePerFile": "每个文件生成一个任务",
+    "addFiles": "添加文件",
+    "addFolder": "添加文件夹",
+    "dropTitle": "拖放文件到此处",
+    "dropHint": "或点击添加文件 · 支持视频、音频、图片",
+    "dropFolderHint": "拖放或选择包含图片序列的文件夹",
+    "params": "参数",
+    "commandTitle": "命令预览",
+    "noPreview": "添加文件后，在此预览将要执行的命令",
+    "noPreviewForm": "填写参数后，在此预览将要执行的命令",
+    "cancel": "取消",
+    "add": "添加到队列",
+    "addCount": "添加到队列（{count}）",
+    "save": "保存"
   },
   "params": {
     "advanced": "高级选项",
@@ -331,8 +382,11 @@
     "copyCommand": "复制命令",
     "forceStop": "强制结束",
     "forceStopHint": "立即结束 FFmpeg 进程，输出文件可能无法播放",
-    "stopHint": "让 FFmpeg 写完文件后再停止；编码器刷帧需要一些时间，可随时改为强制结束",
-    "noPreview": "添加文件后，在此预览将要执行的命令",
+    "startAll": "开始全部",
+    "startAllCount": "开始全部（{count}）",
+    "noPending": "没有待执行的任务",
+    "startHint": "按列表顺序执行队列中的全部待执行任务",
+    "stopHint": "停止全部正在执行的任务；编码器刷帧需要一些时间，可随时改为强制结束",
     "openSettings": "打开设置",
     "outputDir": "输出目录",
     "outputDirHint": "留空则输出到源文件所在目录",
@@ -340,20 +394,19 @@
     "outputTitle": "输出",
     "overwrite": "覆盖已存在的输出文件",
     "overwriteHint": "关闭时遇到同名文件会跳过并提示",
-    "previewHint": "填写参数后，在此预览将要执行的命令",
-    "start": "开始转换",
-    "startCount": "开始转换（{count}）",
     "stop": "停止"
   },
   "console": {
     "title": "控制台",
+    "collapse": "折叠控制台",
+    "expand": "展开控制台",
     "allTasks": "全部任务",
     "autoScroll": "自动滚动",
     "showProgress": "显示进度",
     "clear": "清空日志",
     "copy": "复制日志",
     "save": "保存日志",
-    "empty": "暂无输出。添加文件并开始后，FFmpeg 的输出会实时显示在这里",
+    "empty": "暂无输出。添加任务并开始后，FFmpeg 的输出会实时显示在这里",
     "saved": "日志已保存：{file}"
   },
   "dialog": {
@@ -362,26 +415,26 @@
     "files": "文件"
   },
   "tasks": {
-    "title": "任务",
-    "addFiles": "添加文件",
-    "addFolder": "添加文件夹",
     "clear": "清空列表",
-    "collapse": "折叠任务列表",
-    "expand": "展开任务列表",
+    "clearConfirmTitle": "清空任务列表",
+    "clearConfirmText": "将移除列表中的 {count} 个任务，正在执行的不受影响，此操作无法撤销。",
+    "clearConfirmOk": "清空",
     "countPending": "待处理 {count}",
     "countRunning": "运行中 {count}",
     "countDone": "完成 {count}",
     "countFailed": "失败 {count}",
-    "emptyTitle": "拖放文件到此处",
-    "emptyHint": "或点击此处添加文件 · 支持视频、音频、图片",
-    "emptyFolderHint": "拖放或选择包含图片序列的文件夹",
-    "emptyForm": "此场景不需要输入文件：在下方填写参数后点击开始",
+    "emptyTitle": "任务队列是空的",
+    "emptyHint": "在“新建任务”中选择任务类型，设置参数后添加到队列",
     "folder": "文件夹",
     "openOutput": "打开输出位置",
     "probing": "正在读取媒体信息…",
     "remove": "移除",
     "requeue": "重新排队",
     "retry": "重试",
+    "run": "执行",
+    "runHint": "只执行这一个任务，队列中的其他任务保持等待",
+    "runBlocked": "已达到并行任务数上限，有空位后才能执行",
+    "edit": "编辑任务设置",
     "revealOutput": "在资源管理器中显示",
     "working": "处理中…",
     "status": {

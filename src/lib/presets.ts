@@ -1,9 +1,9 @@
 /**
  * Conversion scenarios (presets) and the ffmpeg command builder.
  *
- * Every preset declares its fields declaratively (rendered by ParamForm)
- * and a `build` function that turns field values + a task into an argv
- * array. Options follow the official ffmpeg documentation:
+ * Every preset declares its fields declaratively (rendered by FieldRenderer
+ * inside the task dialog) and a `build` function that turns field values +
+ * a task into an argv array. Options follow the official ffmpeg documentation:
  * https://ffmpeg.org/ffmpeg.html
  */
 import { escapeFilterPath, escapeFilterText, tokenize } from "./ffargs";
@@ -121,8 +121,6 @@ export interface Preset {
   accepts: Accepts;
   /** Appended to the name when the output keeps the source extension. */
   suffix?: string;
-  /** i18n key overriding the start button label (e.g. "start recording"). */
-  startKey?: string;
   fields: PresetField[];
   build: (ctx: BuildContext) => BuildResult;
 }
@@ -1052,7 +1050,6 @@ const screenRecord: Preset = {
   icon: "monitor",
   nameKey: "preset.screenRecord.name",
   descKey: "preset.screenRecord.desc",
-  startKey: "preset.screenRecord.start",
   input: "none",
   accepts: "media",
   fields: [
@@ -1115,7 +1112,6 @@ const streamRecord: Preset = {
   icon: "cast",
   nameKey: "preset.streamRecord.name",
   descKey: "preset.streamRecord.desc",
-  startKey: "preset.streamRecord.start",
   input: "url",
   accepts: "media",
   fields: [
@@ -1225,8 +1221,6 @@ export const PRESETS: Preset[] = [
   streamRecord,
   custom,
 ];
-
-export const DEFAULT_PRESET_ID = "remux";
 
 export function presetById(id: string): Preset {
   return PRESETS.find((p) => p.id === id) ?? PRESETS[0];

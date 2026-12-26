@@ -25,7 +25,10 @@ export const fluentLight: GlobalThemeOverrides = {
     infoColorSuppl: "#0078d4",
     successColor: "#0f7b0f",
     warningColor: "#9d5d00",
+    // Danger is a solid button (stop), so its hover / pressed shades are set too.
     errorColor: "#c42b1c",
+    errorColorHover: "#d53220",
+    errorColorPressed: "#ae2313",
     bodyColor: "#f3f3f3",
     cardColor: "#ffffff",
     modalColor: "#ffffff",
@@ -51,6 +54,18 @@ export const fluentLight: GlobalThemeOverrides = {
     borderRadius: "8px",
     optionPrefixWidth: "16px",
     optionSuffixWidth: "16px",
+  },
+  // The two main tabs, Windows 11 Pivot style: quiet labels, an accent bar
+  // under the active one. Colors are CSS tokens (light/dark follow along).
+  Tabs: {
+    tabFontSizeMedium: "13.5px",
+    tabPaddingMediumLine: "9px 12px 11px",
+    tabGapMediumLine: "4px",
+    tabTextColorLine: "var(--text-secondary)",
+    tabTextColorHoverLine: "var(--text-primary)",
+    tabTextColorActiveLine: "var(--text-primary)",
+    tabBorderColor: "var(--stroke-strong)",
+    barColor: "var(--accent)",
   },
   // Toasts: Fluent flyout card. Values reference the CSS tokens in
   // styles/global.css, so light/dark follow automatically. The left
@@ -98,6 +113,8 @@ export const fluentDark: GlobalThemeOverrides = {
     successColor: "#6ccb5f",
     warningColor: "#ffb02e",
     errorColor: "#ff99a4",
+    errorColorHover: "#ffb3ba",
+    errorColorPressed: "#ff808c",
     bodyColor: "#202020",
     cardColor: "#2b2b2b",
     modalColor: "#2b2b2b",

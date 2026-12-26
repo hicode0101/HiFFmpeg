@@ -14,6 +14,12 @@ pub struct AppConfig {
     pub theme: String,
     /// Folder holding ffmpeg/ffprobe; empty = auto detect (FFmpegBin, then PATH).
     pub ffmpeg_dir: String,
+    /// Keyboard shortcut for "start" as a canonical accelerator (e.g. "Ctrl+Enter"); empty = none.
+    pub hotkey_start: String,
+    /// Keyboard shortcut for "stop"; same format as `hotkey_start`.
+    pub hotkey_stop: String,
+    /// How many tasks may run at the same time, "1".."16" (validated by the frontend).
+    pub max_concurrent: String,
 }
 
 impl Default for AppConfig {
@@ -22,6 +28,11 @@ impl Default for AppConfig {
             language: "system".into(),
             theme: "light".into(),
             ffmpeg_dir: String::new(),
+            // Same values as `DEFAULT_HOTKEYS` in src/lib/hotkeys.ts.
+            hotkey_start: "Ctrl+Enter".into(),
+            hotkey_stop: "Ctrl+Q".into(),
+            // Same default as `settings.maxConcurrent` in src/stores/settings.ts.
+            max_concurrent: "1".into(),
         }
     }
 }
@@ -51,5 +62,35 @@ impl AppConfig {
         let path = Self::config_path(app)?;
         let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         fs::write(&path, json).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_written_before_the_shortcuts_exist_still_loads() {
+        let cfg: AppConfig = serde_json::from_str(
+            r#"{"language":"en-US","theme":"dark","ffmpegDir":"D:\\tools"}"#,
+        )
+        .unwrap();
+        assert_eq!(cfg.language, "en-US");
+        assert_eq!(cfg.theme, "dark");
+        assert_eq!(cfg.ffmpeg_dir, "D:\\tools");
+        assert_eq!(cfg.hotkey_start, "Ctrl+Enter");
+        assert_eq!(cfg.hotkey_stop, "Ctrl+Q");
+        assert_eq!(cfg.max_concurrent, "1");
+    }
+
+    #[test]
+    fn config_round_trips_in_camel_case() {
+        let cfg = AppConfig::default();
+        let raw = serde_json::to_string(&cfg).unwrap();
+        assert!(raw.contains(r#""hotkeyStart":"Ctrl+Enter""#));
+        assert!(raw.contains(r#""hotkeyStop":"Ctrl+Q""#));
+        assert!(raw.contains(r#""maxConcurrent":"1""#));
+        let back: AppConfig = serde_json::from_str(&raw).unwrap();
+        assert_eq!(back.hotkey_stop, cfg.hotkey_stop);
     }
 }

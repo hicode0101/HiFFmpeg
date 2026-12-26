@@ -20,8 +20,20 @@ const props = withDefaults(
     resizable?: boolean;
     minWidth?: number;
     minHeight?: number;
+    /** Width the card opens with (px). */
+    width?: number;
+    /** Height the card opens with (px); content may grow it up to the viewport limit. */
+    initialHeight?: number;
   }>(),
-  { draggable: true, resizable: true, title: "", ariaLabel: "", closeLabel: "" },
+  {
+    draggable: true,
+    resizable: true,
+    title: "",
+    ariaLabel: "",
+    closeLabel: "",
+    width: 560,
+    initialHeight: 0,
+  },
 );
 
 const emit = defineEmits<{ "update:open": [value: boolean] }>();
@@ -49,6 +61,14 @@ const visible = computed({
 function close(): void {
   emit("update:open", false);
 }
+
+// The opening size; `useDraggableCard` overrides it inline once the user resizes.
+const sizeStyle = computed(() => ({
+  "--dialog-width": `${props.width}px`,
+  "--dialog-min-height": props.initialHeight
+    ? `min(${props.initialHeight}px, calc(100vh - 48px))`
+    : "0px",
+}));
 </script>
 
 <template>
@@ -59,7 +79,7 @@ function close(): void {
     :close-on-esc="false"
     :mask-style="{ background: 'rgba(0, 0, 0, 0.35)' }"
   >
-    <div class="dialog-card" :style="cardStyle" role="dialog" :aria-label="ariaLabel || title">
+    <div class="dialog-card" :style="[cardStyle, sizeStyle]" role="dialog" :aria-label="ariaLabel || title">
       <ResizeHandles v-if="resizable" @resize-start="onResizePointerDown" />
       <header class="dialog-header" @pointerdown="onHeaderPointerDown">
         <h2 class="dialog-title">{{ title }}</h2>
@@ -83,7 +103,8 @@ function close(): void {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 560px;
+  width: var(--dialog-width, 560px);
+  min-height: var(--dialog-min-height, 0px);
   max-width: calc(100vw - 48px);
   max-height: calc(100vh - 48px);
   background: var(--bg-layer);

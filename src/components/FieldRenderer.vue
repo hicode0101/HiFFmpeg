@@ -9,7 +9,8 @@ import AudioDeviceSelect from "./AudioDeviceSelect.vue";
 import Icon from "./Icon.vue";
 
 // One form control driven by a PresetField definition. The value lives in
-// the shared `values` object of the preset so it survives preset switches.
+// the preset's draft `values` (stores/preset.ts), which the task dialog
+// copies into each task it queues.
 const props = defineProps<{ field: PresetField; values: Values }>();
 
 const { t } = useI18n();

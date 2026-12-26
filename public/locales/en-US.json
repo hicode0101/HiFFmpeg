@@ -1,13 +1,18 @@
 {
   "app": {
     "name": "HiFFmpeg",
-    "presetList": "Scenarios",
-    "dropHint": "Drop files to add them"
+    "dropHint": "Drop to create a task",
+    "dropOnType": "Drop to create: {type}"
+  },
+  "tabs": {
+    "create": "New task",
+    "queue": "Task queue"
   },
   "menu": {
     "file": "File",
     "tasks": "Tasks",
     "help": "Help",
+    "newTask": "New task…",
     "addFiles": "Add files…",
     "addFolder": "Add folder…",
     "settings": "Settings",
@@ -52,11 +57,25 @@
     "redetect": "Detect again",
     "redetected": "FFmpeg detected again",
     "redetectFailed": "FFmpeg is still not found",
-    "ffmpegDownload": "Get FFmpeg"
+    "ffmpegDownload": "Get FFmpeg",
+    "hotkeyStart": "Start shortcut",
+    "hotkeyStartHint": "Start every queued task",
+    "hotkeyStop": "Stop shortcut",
+    "hotkeyStopHint": "Stop all running tasks; never force-kills",
+    "hotkeyNote": "Click a box, then press the keys: Ctrl, Alt or Win (Cmd on macOS) plus a key, or Esc or F1–F24 alone; press Backspace while recording to clear",
+    "hotkeyCaptureHint": "Click, then press the keys",
+    "hotkeyCapture": "Press the shortcut…",
+    "hotkeyNone": "Not set",
+    "hotkeyReset": "Reset to default",
+    "hotkeyInvalid": "A shortcut needs Ctrl, Alt or Win, or Esc or F1–F24 on its own",
+    "hotkeyReserved": "The browser or text editing already uses this combination; choose another",
+    "concurrency": "Parallel tasks",
+    "concurrencyHint": "How many tasks run at the same time; 1 runs them one by one in list order"
   },
   "status": {
     "ready": "Ready",
     "running": "Running: {task}",
+    "runningMany": "Running: {count} tasks",
     "stopping": "Stopping…",
     "ffmpegMissing": "FFmpeg not found",
     "ffmpegChecking": "Detecting FFmpeg…",
@@ -119,13 +138,11 @@
     },
     "screenRecord": {
       "name": "Screen recording",
-      "desc": "Record the whole screen or a region with gdigrab, optionally with DirectShow audio devices. The file is finalized when you stop.",
-      "start": "Start recording"
+      "desc": "Record the whole screen or a region with gdigrab, optionally with DirectShow audio devices. The file is finalized when you stop."
     },
     "streamRecord": {
       "name": "Record a stream",
-      "desc": "Record RTMP / RTSP / HLS streams to disk, either as stream copy or transcoded, optionally split into segments.",
-      "start": "Start recording"
+      "desc": "Record RTMP / RTSP / HLS streams to disk, either as stream copy or transcoded, optionally split into segments."
     },
     "custom": {
       "name": "Custom command",
@@ -308,7 +325,7 @@
     "ffmpegMissing": "No usable FFmpeg found: put ffmpeg.exe and ffprobe.exe into the FFmpegBin folder, or pick a folder in Settings",
     "outputExists": "Output file already exists: {file} (turn on \"overwrite existing outputs\")",
     "patternDetected": "Image sequence detected: {pattern}",
-    "queueStart": "Running {count} task(s) ({preset})",
+    "queueStart": "Running {count} task(s)",
     "queueEnd": "Finished: {done} succeeded, {failed} failed, {stopped} stopped",
     "taskDone": "Done: {file}",
     "taskStopped": "Stopped by user: {file}",
@@ -316,14 +333,48 @@
     "forceStopping": "Terminating the FFmpeg process…"
   },
   "messages": {
-    "added": "Added {count} file(s)",
+    "added": "Added {count} task(s)",
     "ignored": "Ignored {count} unsupported item(s)",
     "batchDone": "Finished: {done} succeeded, {failed} failed",
+    "batchDoneStopped": "Finished: {done} succeeded, {failed} failed, {stopped} stopped",
     "batchFailed": "{count} task(s) failed, see the console",
+    "addFailed": "Cannot add {file}: {reason}",
+    "needInputs": "Add input files first",
+    "taskUpdated": "Task updated",
+    "taskBusy": "The task is running and cannot be changed",
     "copied": "Copied to clipboard",
     "copyFailed": "Copy failed",
     "saveFailed": "Save failed",
-    "openFailed": "Could not open the path"
+    "openFailed": "Could not open the path",
+    "stoppingPending": "Waiting for FFmpeg to finalize the file; click “Force stop” to end it now"
+  },
+  "confirmDialog": {
+    "confirm": "OK",
+    "cancel": "Cancel"
+  },
+  "picker": {
+    "title": "Choose a task type",
+    "hint": "Choose a task type for {count} item(s)",
+    "hintEmpty": "Pick the type of task to create",
+    "cancel": "Cancel"
+  },
+  "taskDialog": {
+    "inputs": "Input files",
+    "inputFolder": "Image folder",
+    "onePerFile": "One task per file",
+    "addFiles": "Add files",
+    "addFolder": "Add folder",
+    "dropTitle": "Drop files here",
+    "dropHint": "or click to add files · video, audio and images",
+    "dropFolderHint": "Drop or pick the folder holding the image sequence",
+    "params": "Parameters",
+    "commandTitle": "Command",
+    "noPreview": "Add files to preview the command that will run",
+    "noPreviewForm": "Fill in the parameters to preview the command",
+    "cancel": "Cancel",
+    "add": "Add to queue",
+    "addCount": "Add to queue ({count})",
+    "save": "Save"
   },
   "params": {
     "advanced": "Advanced",
@@ -331,8 +382,11 @@
     "copyCommand": "Copy command",
     "forceStop": "Force stop",
     "forceStopHint": "Kill FFmpeg now; the output file may be unplayable",
-    "stopHint": "Let FFmpeg finalize the file before it stops; flushing the encoder takes a moment, force stop stays available",
-    "noPreview": "Add files to preview the command that will run",
+    "startAll": "Start all",
+    "startAllCount": "Start all ({count})",
+    "noPending": "No queued tasks",
+    "startHint": "Start every queued task in list order",
+    "stopHint": "Stop every running task and let FFmpeg finalize the files; flushing takes a moment, force stop stays available",
     "openSettings": "open settings",
     "outputDir": "Output folder",
     "outputDirHint": "Empty saves next to the source file",
@@ -340,20 +394,19 @@
     "outputTitle": "Output",
     "overwrite": "Overwrite existing output files",
     "overwriteHint": "When off, existing files are skipped with a notice",
-    "previewHint": "Fill in the parameters to preview the command",
-    "start": "Start",
-    "startCount": "Start ({count})",
     "stop": "Stop"
   },
   "console": {
     "title": "Console",
+    "collapse": "Collapse console",
+    "expand": "Expand console",
     "allTasks": "All tasks",
     "autoScroll": "Auto scroll",
     "showProgress": "Show progress",
     "clear": "Clear log",
     "copy": "Copy log",
     "save": "Save log",
-    "empty": "No output yet. FFmpeg output appears here live once you add files and start.",
+    "empty": "No output yet. FFmpeg output appears here live once you add tasks and start.",
     "saved": "Log saved: {file}"
   },
   "dialog": {
@@ -362,26 +415,26 @@
     "files": "Files"
   },
   "tasks": {
-    "title": "Tasks",
-    "addFiles": "Add files",
-    "addFolder": "Add folder",
     "clear": "Clear list",
-    "collapse": "Collapse task list",
-    "expand": "Expand task list",
+    "clearConfirmTitle": "Clear the task list",
+    "clearConfirmText": "This removes {count} tasks from the list. Running tasks are not affected. This cannot be undone.",
+    "clearConfirmOk": "Clear",
     "countPending": "{count} queued",
     "countRunning": "{count} running",
     "countDone": "{count} done",
     "countFailed": "{count} failed",
-    "emptyTitle": "Drop files here",
-    "emptyHint": "or click to add files · video, audio and images",
-    "emptyFolderHint": "Drop or pick the folder holding the image sequence",
-    "emptyForm": "This scenario takes no input files: set the parameters below and start",
+    "emptyTitle": "The queue is empty",
+    "emptyHint": "Pick a task type under “New task”, set it up and add it to the queue",
     "folder": "Folder",
     "openOutput": "Open output location",
     "probing": "Reading media info…",
     "remove": "Remove",
     "requeue": "Requeue",
     "retry": "Retry",
+    "run": "Run",
+    "runHint": "Run this task alone; the rest of the queue keeps waiting",
+    "runBlocked": "Every task slot is in use; it runs once one is free",
+    "edit": "Edit task settings",
     "revealOutput": "Reveal in Explorer",
     "working": "Working…",
     "status": {

@@ -20,8 +20,8 @@ src/
 ├─ main.ts            # 引导顺序固定：loadSettings → applyTheme → setLanguage → mount → refreshFfmpeg（后台）
 ├─ App.vue            # NConfigProvider 接线（主题/语言）+ NMessageProvider；根组件不得调用 useMessage()
 ├─ components/        # 全部 Vue 组件（AppShell.vue 是窗口骨架，其余在其内）
-├─ lib/               # 纯逻辑：i18n / theme / tauri(api 封装) / icons / appInfo / dialogDrag / presets / ffargs / media / paths / time
-├─ stores/            # settings.ts（持久化设置）、ui.ts（瞬时 UI）、tasks.ts（任务队列）、console.ts（日志）、preset.ts（场景参数）、ffmpeg.ts（FFmpeg 状态）
+├─ lib/               # 纯逻辑：i18n / theme / tauri(api 封装) / icons / appInfo / dialogDrag / presets / ffargs / hotkeys / media / paths / time
+├─ stores/            # settings.ts（持久化设置）、ui.ts（瞬时 UI）、tasks.ts（任务队列与并行调度）、newTask.ts（新建任务流程）、console.ts（日志）、preset.ts（参数草稿）、ffmpeg.ts（FFmpeg 状态）
 ├─ theme/fluent.ts    # Naive UI GlobalThemeOverrides（fluentLight / fluentDark）
 └─ styles/global.css  # Fluent 设计令牌（CSS 变量）+ 基础样式 + 通用覆盖
 public/locales/       # 语言包，一种语言一个 JSON
@@ -60,7 +60,7 @@ src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs 
 
 - 语言包 `public/locales/<locale>.json`，运行时 `fetch` 加载；偏好值 `"system" | "zh-CN" | "en-US"`；回退 zh-CN；读回的值必须过 `normalizeLangOption` / `normalizeThemeOption`
 - **组件中禁止硬编码界面文案**；消息文本避免 `@` 与 `|`
-- **场景文案的键约定**：场景 `preset.<id>.name / .desc`（可选 `.start` 覆盖开始按钮文案），字段 `field.<camelCase>` 与 `field.<camelCase>.hint`，选项 `opt.<值>`（技术性取值如 `mp4`、`libx264`、`192k` 可不翻译，直接显示值），错误 `error.<name>`，日志 `log.<name>`，提示 `messages.<name>`。两份语言包的键必须一一对应
+- **场景文案的键约定**：场景 `preset.<id>.name / .desc`，字段 `field.<camelCase>` 与 `field.<camelCase>.hint`，选项 `opt.<值>`（技术性取值如 `mp4`、`libx264`、`192k` 可不翻译，直接显示值），错误 `error.<name>`，日志 `log.<name>`，提示 `messages.<name>`。两份语言包的键必须一一对应
 - 新增语言三步：① 新 locale JSON ② `i18n.ts` 的 `LANGUAGE_PREFERENCES` ③ `SettingsDialog.vue` 的 `languageOptions`
 - 语言包不在 vite 模块图内，`vite.config.ts` 的 `localeReloadPlugin` 监听并整页刷新（勿删）
 
@@ -68,18 +68,23 @@ src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs 
 
 - 窗口：`decorations:false` + 不透明 + 居中，1080×720 / min 800×560；全局禁用 WebView2 默认右键菜单（`lib.rs` setup 中 `with_webview`）
 - 标题栏：整栏拖拽，右侧 最小化/最大化/关闭 三钮；菜单栏：`NDropdown trigger="manual" size="large"`，经典交互，`min-width:300px`，菜单项带 `Icon` 图标；右侧固定 主题切换 + 设置齿轮
-- 主区布局：`AppShell.vue` 用 `NSplit`（纵向）分 **工作区**（左 `PresetList` 188px + 右 `TaskPanel` 上 / `ParamPanel` 下）与 **`LogConsole`**；全窗拖放时显示遮罩（`tasks.dragging`）
+- 主区布局：`AppShell.vue` 顶部是两个主 Tab（`NTabs type="line"`）——**新建任务**（`TaskTypeGrid`：图标在上、类型名称在下的瓷砖网格，按分类分组，瓷砖即拖放目标 `data-drop-preset`）与**任务队列**（`TaskQueue`：队列行 + 头部统计/操作），Tab 的 `#suffix` 槽固定放"开始全部"与红色"停止"两钮；`NTabs` 下方用 `NSplit`（纵向）分工作区与 **`LogConsole`**；全窗拖放时显示遮罩（`tasks.dragging`，瓷砖高亮 `tasks.dropPresetId`）
+- **新建任务流程**（`stores/newTask.ts`）：点击瓷砖 / 拖放到瓷砖上 → 打开该类型的任务设置对话框 `TaskDialog`（输入文件 / 参数 / 输出 / 命令预览，一个文件一个任务）；拖到空白处或菜单"添加文件"→ 先弹 `TypeChooserDialog` 选类型；对话框暂存输入会过滤 `fitsPreset` 并逐个 ffprobe；打开时备份参数草稿、取消时还原，确认后任务携带参数快照入队；编辑队列任务复用同一对话框
+- **任务队列与并行调度**（`stores/tasks.ts`）：任务自包含（`presetId` + `values` / `outDir` / `overwrite` 快照），`pump()` 在有空位（`runningCount < settings.maxConcurrent`）时按列表顺序启动 pending 任务；行内"执行"只跑该任务，"开始全部"按队列推进；行内"停止"只停该任务（队列继续），顶栏 / 菜单 / 快捷键的"停止"= 停止全部（`queueRunning = false`，剩余任务保持 pending）；并行数在设置中可调（1–16），调大立即补位、调小不中断在跑任务；"清空列表"（队列头部按钮与菜单项）必须先经 `ConfirmDialog` 确认（`ui.clearConfirmOpen`，运行中的任务不会被清掉）
+- **控制台可折叠**：`ui.consoleCollapsed` 为真时只剩 36px 的标题栏（显示最新一行日志），工作区占满其余高度。此时给 `NSplit` 的 `size` 传 CSS 长度 `calc(100% - 42px)`（标题栏 + 分隔条），由浏览器换算、无需测量容器；`NSplit` 的拖动事件改以像素上报，`onSplitResize` 据此区分"单击 / 往下拖（保持折叠）"与"往上拖（展开）"。展开后恢复折叠前的比例和滚动位置
 - **`useMessage()` 只能在 `NMessageProvider` 内部的组件里调用**：根组件 `App.vue` 只放 Provider，一切带 toast 的逻辑放进 `AppShell` 及其子组件（否则启动即抛错、窗口空白）
 - 状态栏：状态点（就绪绿 / 运行蓝 / 停止黄 / 无 FFmpeg 红）+ 运行文案 + **FFmpeg 版本徽标**（点击打开设置）+ 技术栈标识 + 版本号（浏览器环境隐藏）
 - 弹窗：**一律用统一基础组件 `components/DialogCard.vue` 创建**；关闭仅能通过标题栏 X 或 footer 插槽按钮
 - **toast（操作反馈）**：右下角，类型语义强制：成功 `message.success`、提示 `message.info`、失败 `message.error`、警告 `message.warning`；文案统一经 `lib/useReport.ts`
+- **停止按钮一律红色**：顶栏"停止 / 强制结束"两态与任务队列行内的停止按钮都是实心 `type="error"`，任务菜单的"停止"项同为红色（选项 `props.class = "menu-danger"` 落在 `.n-dropdown-option-body` 上，`global.css` 覆盖 Naive 的颜色变量）；`fluent.ts` 两个主题都要同时给 `errorColorHover` / `errorColorPressed`
+- **开始 / 停止快捷键**：两套全局快捷键，设置弹窗录入（`HotkeyInput.vue`），值在 `stores/settings.ts` 的 `hotkeyStart` / `hotkeyStop`，规范化 / 校验 / 匹配在 `lib/hotkeys.ts`，监听在 `AppShell` 的 `window` keydown。规则：运行中"停止"优先（同一键即启停切换）；重复按键、IME 合成中、`defaultPrevented` 的事件、弹窗打开时一律不触发；裸键（Esc、F 键）在菜单 / 下拉打开时让位——弹层状态要在**捕获阶段**记录（Naive 在监听器之间就会重渲染，冒泡时刚关掉的弹层已显示为关闭）；**停止快捷键只做优雅停止，绝不升级为强制结束**
 - 图标一律 `Icon.vue` + `lib/icons.ts` 行内 SVG（24 网格 1.6 描边），不引第三方图标库；滚动条用 global.css 的 Fluent 细样式
 
 ## 8. 设置持久化
 
 - Rust `config.rs`：`AppConfig`（`#[serde(default, rename_all = "camelCase")]`，字段全 String）+ `AppState` Mutex 托管，存 `{app_data_dir}/config.json`，命令 `get_config` / `save_config`
-- 字段：`language`、`theme`、`ffmpegDir`（"" = 自动检测）
-- 前端 `stores/settings.ts`：启动加载 → 归一化 → 应用；`updateTheme` / `updateLanguage` / `updateFfmpegDir` 即时生效并异步持久化（`updateFfmpegDir` 同时重新探测 FFmpeg）
+- 字段：`language`、`theme`、`ffmpegDir`（"" = 自动检测）、`hotkeyStart` / `hotkeyStop`（规范化后的加速器字符串，如 `Ctrl+Enter`；"" = 未设置，用户清除后**保持为空**，不要回退默认值。默认值在 `config.rs` 的 `Default` 与 `lib/hotkeys.ts` 的 `DEFAULT_HOTKEYS` 两处，必须一致）、`maxConcurrent`（同时执行的任务数，1–16，字符串存储，非整数按 1 处理）
+- 前端 `stores/settings.ts`：启动加载 → 归一化 → 应用；`updateTheme` / `updateLanguage` / `updateFfmpegDir` / `updateHotkey` 即时生效并异步持久化（`updateFfmpegDir` 同时重新探测 FFmpeg）
 - 新增设置项四处同步：`config.rs` 字段 → settings store → SettingsDialog 行 → normalize 函数；浏览器环境读写必须 try/catch 静默降级，**不得阻塞启动**
 
 ## 9. IPC 与插件
@@ -122,11 +127,11 @@ src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs 
 
 ## 13. 转换场景（预设）约定
 
-- 所有场景定义在 `src/lib/presets.ts` 的 `PRESETS`，每项是一个 `Preset`：元信息（`id` / `category` / `icon` / `nameKey` / `descKey` / `input` / `accepts` / `suffix` / `startKey`）+ 声明式 `fields` + `build()`；**表单与命令预览由 `ParamPanel` + `FieldRenderer` 通用渲染，新增场景不写新组件**
+- 所有场景定义在 `src/lib/presets.ts` 的 `PRESETS`，每项是一个 `Preset`：元信息（`id` / `category` / `icon` / `nameKey` / `descKey` / `input` / `accepts` / `suffix`）+ 声明式 `fields` + `build()`；**任务类型由 `TaskTypeGrid` 网格呈现，表单与命令预览由 `TaskDialog` + `FieldRenderer` 通用渲染，新增场景不写新组件**
 - `build(ctx)` 接收 `{ values, task, outDir, overwrite }`，返回 `{ args, output, outputDir?, multi? }`；参数缺失 / 非法时抛 `PresetError(i18nKey, params)`，由执行器翻译后写入日志
 - **参数书写以官方文档为准**（<https://ffmpeg.org/ffmpeg.html>）：区分输入选项与输出选项（`-ss` 前置 / 后置、`-map`、`-c`、`-t` 等输出选项必须在 `-i` 之后）；弃用项不用（`-ab` → `-b:a`，`-s` → `-vf scale`，`-metadata:s:v rotate` → `-display_rotation`）
 - 输出选项永远显式给 `-y` 或 `-n`（stdin 被占用，ffmpeg 的交互式覆盖询问无法回答）
 - 全局 `-hide_banner` 由执行器统一前置（`lib/ffargs.ts` 的 `withGlobalArgs`，命令预览与实际执行同一来源），预设的 `build()` 不写它——版本已在状态栏，横幅只会刷屏
 - 滤镜字符串中的用户文本必须经 `lib/ffargs.ts` 的 `escapeFilterText`（两级转义，见 ffmpeg-filters "Notes on filtergraph escaping"），`drawtext` 另加 `expansion=none`
-- `input` 为 `none` / `url` 的场景没有文件任务，`startAll()` 时由表单直接创建任务；`accepts` 决定任务类型校验
-- 任务队列在前端（`stores/tasks.ts`）顺序调度：构建命令 → 预检输出文件 → `api.startTask` → 等待该任务的 `ffmpeg://done` → 下一个；`stopRequested` 后剩余任务保持 pending
+- `input` 为 `none` / `url` 的场景没有输入文件（表单即全部输入：输出文件 / 流 URL），在任务设置对话框确认时直接创建任务；`accepts` 决定任务类型校验
+- 任务在前端调度（`stores/tasks.ts`）：启动单个任务时 构建命令 → 预检输出文件（`overwrite` 关闭且输出已存在则失败，不启动 ffmpeg）→ `api.startTask` → 等待该任务的 `ffmpeg://done`；"开始全部"由 `pump()` 在并行数额度内按列表顺序推进，直到队列耗尽；行内"停止"只停该任务、队列继续，"停止全部"置 `queueRunning = false` 使剩余任务保持 pending

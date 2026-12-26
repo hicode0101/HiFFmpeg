@@ -7,6 +7,11 @@ export interface AppConfig {
   theme: string;
   /** Folder holding ffmpeg/ffprobe; "" = auto detect (FFmpegBin, then PATH). */
   ffmpegDir: string;
+  /** Canonical accelerator of the start / stop shortcut (lib/hotkeys.ts); "" = none. */
+  hotkeyStart: string;
+  hotkeyStop: string;
+  /** Tasks that may run at the same time, stored as text ("1"…"16") like every other field. */
+  maxConcurrent: string;
 }
 
 /** Which ffmpeg/ffprobe will run and which version they report. */
@@ -130,19 +135,37 @@ export async function onFfmpegDone(
   return listen<DoneEvent>("ffmpeg://done", (ev) => handler(ev.payload));
 }
 
-/** Subscribe to OS drag & drop (Tauri intercepts HTML5 drops on its window). */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Tauri reports physical pixels; the DOM works in CSS pixels. */
+function toCssPoint(position: { x: number; y: number } | undefined): Point | null {
+  if (!position) return null;
+  const scale = window.devicePixelRatio || 1;
+  return { x: position.x / scale, y: position.y / scale };
+}
+
+/**
+ * Subscribe to OS drag & drop (Tauri intercepts HTML5 drops on its window).
+ * `over` reports the cursor so a drop target under it can be highlighted;
+ * positions are CSS pixels relative to the page.
+ */
 export async function onDragDrop(handlers: {
   enter: () => void;
+  over?: (position: Point) => void;
   leave: () => void;
-  drop: (paths: string[]) => void;
+  drop: (paths: string[], position: Point | null) => void;
 }): Promise<UnlistenFn | null> {
   if (!isTauri()) return null;
   return getCurrentWindow().onDragDropEvent((event) => {
     const payload = event.payload as DragDropPayload;
     if (payload.type === "enter") handlers.enter();
+    else if (payload.type === "over") handlers.over?.(toCssPoint(payload.position)!);
     else if (payload.type === "drop") {
       handlers.leave();
-      handlers.drop(payload.paths ?? []);
+      handlers.drop(payload.paths ?? [], toCssPoint(payload.position));
     } else handlers.leave();
   });
 }

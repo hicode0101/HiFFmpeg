@@ -32,10 +32,14 @@ export const icons: Record<string, string> = {
   refresh: `<path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4.5V8h-3.5"/>`,
   external: `<path d="M14 5h5v5M19 5l-8 8"/><path d="M17 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18.5v-9A1.5 1.5 0 0 1 6.5 8H11"/>`,
   chevronDown: `<path d="M7 10l5 5 5-5"/>`,
+  chevronUp: `<path d="M7 14l5-5 5 5"/>`,
   chevronRight: `<path d="M10 7l5 5-5 5"/>`,
   eraser: `<path d="M14.5 5.5 20 11l-7.5 7.5H8l-4-4z"/><path d="M9 10.5 14.5 16M11 18.5h9"/>`,
   book: `<path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H19v15.5H6.5A1.5 1.5 0 0 0 5 21z"/><path d="M5 18.5A1.5 1.5 0 0 1 6.5 17H19"/>`,
   download: `<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>`,
+  edit: `<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 8.5l3 3"/>`,
+  list: `<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>`,
+  stack: `<path d="M12 3.5 3.5 8 12 12.5 20.5 8z"/><path d="M3.5 12.5 12 17l8.5-4.5"/><path d="M3.5 17 12 21.5 20.5 17"/>`,
 
   // presets
   repeat: `<path d="M4 9a2 2 0 0 1 2-2h12.5"/><path d="M15.5 4 19 7l-3.5 3"/><path d="M20 15a2 2 0 0 1-2 2H5.5"/><path d="M8.5 20 5 17l3.5-3"/>`,
