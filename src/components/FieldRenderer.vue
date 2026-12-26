@@ -5,7 +5,6 @@ import { useI18n } from "vue-i18n";
 import { pickFiles, pickSaveFile, type FileFilter } from "@/lib/tauri";
 import type { PresetField, Values } from "@/lib/presets";
 import { parseTime } from "@/lib/time";
-import AudioDeviceSelect from "./AudioDeviceSelect.vue";
 import Icon from "./Icon.vue";
 
 // One form control driven by a PresetField definition. The value lives in
@@ -34,7 +33,7 @@ const timeInvalid = computed(
   () => props.field.kind === "time" && String(model.value ?? "").trim() !== "" && parseTime(String(model.value)) === null,
 );
 
-const WIDE_KINDS = new Set(["textarea", "file", "devices"]);
+const WIDE_KINDS = new Set(["textarea", "file"]);
 
 async function browse(): Promise<void> {
   const filters: FileFilter[] | undefined = props.field.accept?.length
@@ -104,8 +103,6 @@ function onNumber(value: number | null): void {
           <Icon name="folder" :size="16" />
         </button>
       </div>
-
-      <AudioDeviceSelect v-else-if="field.kind === 'devices'" :values="values" :field-key="field.key" />
 
       <div v-if="field.hintKey" class="field-hint">{{ t(field.hintKey) }}</div>
     </div>

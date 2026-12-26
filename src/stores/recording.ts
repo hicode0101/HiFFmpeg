@@ -15,6 +15,7 @@ import { splitPath, urlToName } from "@/lib/paths";
 import {
   PresetError,
   presetById,
+  REC_AUDIO_PIPE,
   type BuildResult,
   type Preset,
   type Values,
@@ -168,8 +169,21 @@ export async function startRecording(kind: RecKind): Promise<string | null> {
     pushLog(null, "error", text);
     return text;
   }
-  const args = withGlobalArgs(plan.args);
   const id = `rec_${kind === "screen_record" ? "screen" : "stream"}_${Date.now().toString(36)}${(seq++).toString(36)}`;
+  // The audio placeholder becomes the per-session pipe the Rust side serves;
+  // its capture threads live and die with this task (jobs.rs holds the handle).
+  const args = withGlobalArgs(
+    plan.args.map((a) => (a === REC_AUDIO_PIPE ? `\\\\.\\pipe\\hiffmpeg-audio-${id}` : a)),
+  );
+  const audio =
+    values.systemAudio === true || values.micEnabled === true
+      ? {
+          systemAudio: values.systemAudio === true,
+          micEnabled: values.micEnabled === true,
+          micDevice: typeof values.micDevice === "string" ? values.micDevice : "",
+          micVolume: typeof values.micVolume === "number" ? Math.round(values.micVolume) : 100,
+        }
+      : undefined;
   pushLog(id, "cmd", formatCommandLine("ffmpeg", args));
   setSession(kind, {
     id,
@@ -180,7 +194,7 @@ export async function startRecording(kind: RecKind): Promise<string | null> {
     startedAt: Date.now(),
   });
   try {
-    await api.startTask({ id, args, outputDir: plan.outputDir });
+    await api.startTask({ id, args, outputDir: plan.outputDir, audio });
   } catch (e) {
     setSession(kind, null);
     const text = String(e);
@@ -213,8 +227,10 @@ function onDone(event: DoneEvent): void {
   const session = sessionOf(kind);
   if (!session || session.id !== event.id) return;
   const endedAt = Date.now();
-  // A graceful stop is how a recording finishes: the file was finalized.
-  if (event.stopped && !event.killed) {
+  // A recording ends three ways: a graceful stop (`q`) or a natural end
+  // (`-t` duration reached, stream closed) both finalize the file; only a
+  // force kill truncates it.
+  const done = () => {
     pushLog(session.id, "success", t("log.taskDone", { file: session.output }));
     report({
       kind,
@@ -224,7 +240,12 @@ function onDone(event: DoneEvent): void {
       outputIsMulti: session.outputIsMulti,
       endedAt,
     });
-  } else if (event.stopped || event.code === 0) {
+  };
+  if (!event.stopped && event.code === 0) {
+    done();
+  } else if (event.stopped && !event.killed) {
+    done();
+  } else if (event.stopped) {
     pushLog(session.id, "system", t("log.taskStopped", { file: session.output }));
     report({
       kind,

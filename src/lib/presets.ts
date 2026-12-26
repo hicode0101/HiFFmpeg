@@ -30,8 +30,7 @@ export type FieldKind =
   | "switch"
   | "time"
   | "textarea"
-  | "file"
-  | "devices";
+  | "file";
 
 export interface SelectOption {
   value: string;
@@ -184,7 +183,6 @@ const IMAGE_FORMAT_OPTS = raw(["jpg", "png", "webp"]);
 const str = (v: unknown, fallback: string): string =>
   typeof v === "string" ? v : v === undefined || v === null ? fallback : String(v);
 const bool = (v: unknown): boolean => v === true;
-const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const num = (v: unknown, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? v : fallback;
 const int = (v: unknown, fallback: number): number => Math.round(num(v, fallback));
@@ -1148,6 +1146,36 @@ const imagesToVideo: Preset = {
   },
 };
 
+/**
+ * Placeholder output standing in for the recording's audio pipe in the
+ * command preview. Before a real start, stores/recording.ts swaps it for the
+ * per-session pipe served by the Rust side (`recaudio::pipe_name`).
+ */
+export const REC_AUDIO_PIPE = "\\\\.\\pipe\\hiffmpeg-rec-audio";
+
+/** The monitor rectangle the recorder tab's source picker stores. */
+export interface SourceRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The rect stored next to `source`, or null when absent / malformed. */
+export function sourceRectOf(value: unknown): SourceRect | null {
+  if (!value || typeof value !== "object") return null;
+  const r = value as Partial<SourceRect>;
+  if (
+    typeof r.x !== "number" ||
+    typeof r.y !== "number" ||
+    typeof r.width !== "number" ||
+    typeof r.height !== "number"
+  ) {
+    return null;
+  }
+  return { x: r.x, y: r.y, width: r.width, height: r.height };
+}
+
 const screenRecord: Preset = {
   id: "screen_record",
   category: "record",
@@ -1160,26 +1188,35 @@ const screenRecord: Preset = {
   standalone: true,
   fields: [
     { key: "output", kind: "file", labelKey: "field.outputFile", default: "", save: true, accept: ["mp4", "mkv", "mov"] },
-    { key: "region", kind: "switch", labelKey: "field.captureRegion", default: false },
-    { key: "x", kind: "number", labelKey: "field.offsetX", default: 0, min: 0, showIf: (v) => bool(v.region) },
-    { key: "y", kind: "number", labelKey: "field.offsetY", default: 0, min: 0, showIf: (v) => bool(v.region) },
-    { key: "width", kind: "number", labelKey: "field.regionWidth", default: 1920, min: 16, showIf: (v) => bool(v.region) },
-    { key: "height", kind: "number", labelKey: "field.regionHeight", default: 1080, min: 16, showIf: (v) => bool(v.region) },
+    { key: "region", kind: "switch", labelKey: "field.captureRegion", default: false, showIf: (v) => !str(v.source, "") },
+    { key: "x", kind: "number", labelKey: "field.offsetX", default: 0, min: 0, showIf: (v) => bool(v.region) && !str(v.source, "") },
+    { key: "y", kind: "number", labelKey: "field.offsetY", default: 0, min: 0, showIf: (v) => bool(v.region) && !str(v.source, "") },
+    { key: "width", kind: "number", labelKey: "field.regionWidth", default: 1920, min: 16, showIf: (v) => bool(v.region) && !str(v.source, "") },
+    { key: "height", kind: "number", labelKey: "field.regionHeight", default: 1080, min: 16, showIf: (v) => bool(v.region) && !str(v.source, "") },
     { key: "framerate", kind: "select", labelKey: "field.captureFps", default: "30", options: raw(["15", "24", "30", "60"]) },
     { key: "qualityMode", kind: "select", labelKey: "field.qualityMode", default: "crf", options: QUALITY_MODE_OPTS },
     { key: "crf", kind: "number", labelKey: "field.crf", default: 23, min: 0, max: 51, showIf: (v) => str(v.qualityMode, "crf") === "crf" },
     { key: "bitrate", kind: "select", labelKey: "field.bitrate", default: "4M", options: raw(["1M", "2M", "4M", "8M"]), showIf: (v) => str(v.qualityMode, "crf") === "bitrate" },
     { key: "preset", kind: "select", labelKey: "field.encoderPreset", default: "fast", options: raw(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"]) },
-    { key: "devices", kind: "devices", labelKey: "field.audioDevices", hintKey: "field.audioDevicesHint", default: [] },
-    { key: "abitrate", kind: "select", labelKey: "field.abitrate", default: "128k", options: raw(["96k", "128k", "192k", "256k"]), showIf: (v) => arr(v.devices).length > 0 },
+    { key: "abitrate", kind: "select", labelKey: "field.abitrate", default: "128k", options: raw(["96k", "128k", "192k", "256k"]), showIf: (v) => bool(v.systemAudio) || bool(v.micEnabled) },
     { key: "pixfmt", kind: "switch", labelKey: "field.pixfmt", hintKey: "field.pixfmtHint", default: true, advanced: true },
-    { key: "drawMouse", kind: "switch", labelKey: "field.drawMouse", default: true, advanced: true },
   ],
   build({ values }) {
     const output = str(values.output, "").trim();
     if (!output) throw new PresetError("error.outputRequired");
     const args: string[] = [];
-    if (bool(values.region)) {
+    const srcRect = str(values.source, "") ? sourceRectOf(values.sourceRect) : null;
+    if (srcRect) {
+      // A display picked in the source panel: crop gdigrab to that monitor.
+      args.push(
+        "-offset_x",
+        String(Math.trunc(srcRect.x)),
+        "-offset_y",
+        String(Math.trunc(srcRect.y)),
+        "-video_size",
+        `${Math.trunc(srcRect.width)}x${Math.trunc(srcRect.height)}`,
+      );
+    } else if (bool(values.region)) {
       // gdigrab input options: crop the capture to a rectangle of the desktop.
       args.push(
         "-offset_x",
@@ -1193,10 +1230,14 @@ const screenRecord: Preset = {
     args.push("-f", "gdigrab", "-framerate", str(values.framerate, "30"));
     if (!bool(values.drawMouse)) args.push("-draw_mouse", "0");
     args.push("-i", "desktop");
-    const devices = arr(values.devices);
-    if (devices.length) {
-      // Several dshow inputs share one `-i` as `audio="A":audio="B"`.
-      args.push("-f", "dshow", "-i", devices.map((d) => `audio="${d}"`).join(":"));
+    const hasAudio = bool(values.systemAudio) || bool(values.micEnabled);
+    if (hasAudio) {
+      // Native capture (loopback + mic, mixed in Rust) streams 48 kHz stereo
+      // f32 into this pipe; the placeholder is swapped for the session pipe
+      // before start. Each input timestamps from its own open, and ffmpeg
+      // opens the inputs back to back, so the residual A/V offset is the
+      // few-ms input-open gap.
+      args.push("-f", "f32le", "-ar", "48000", "-ac", "2", "-i", REC_AUDIO_PIPE);
     }
     args.push("-c:v", "libx264", "-preset", str(values.preset, "fast"));
     if (str(values.qualityMode, "crf") === "crf") {
@@ -1205,7 +1246,7 @@ const screenRecord: Preset = {
       args.push("-b:v", str(values.bitrate, "4M"));
     }
     if (bool(values.pixfmt)) args.push("-pix_fmt", "yuv420p");
-    if (devices.length) args.push("-c:a", "aac", "-b:a", str(values.abitrate, "128k"));
+    if (hasAudio) args.push("-c:a", "aac", "-b:a", str(values.abitrate, "128k"));
     // The target was just chosen in a save dialog, so overwriting is intended.
     args.push("-y", output);
     return { args, output, outputDir: splitPath(output).dir || undefined };

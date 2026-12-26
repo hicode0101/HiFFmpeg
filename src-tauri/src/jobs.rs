@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::ffmpeg;
 use crate::no_window;
+use crate::recaudio::{self, RecAudioSpec};
 
 pub const LOG_EVENT: &str = "ffmpeg://log";
 pub const DONE_EVENT: &str = "ffmpeg://done";
@@ -32,6 +33,10 @@ pub struct TaskSpec {
     /// Directory created (recursively) before ffmpeg starts.
     #[serde(default)]
     pub output_dir: Option<String>,
+    /// Screen-recording audio capture (native loopback/mic mixed into the
+    /// pipe the args open as an input); None = video-only task.
+    #[serde(default)]
+    pub audio: Option<RecAudioSpec>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -76,6 +81,11 @@ struct JobHandle {
     /// Set alongside `stopped` when the process was killed instead of being
     /// asked to quit (`force`, or a `q` that could not be delivered).
     killed: AtomicBool,
+    /// Recording-audio capture threads; never read directly — the field
+    /// exists so the capture ends when the job is dropped (its `Drop` stops
+    /// the threads and closes the pipe the ffmpeg args opened as an input).
+    #[allow(dead_code)]
+    audio: Option<recaudio::AudioHandle>,
 }
 
 /// All ffmpeg processes started by this app, keyed by task id.
@@ -113,6 +123,12 @@ pub fn start_task(
         std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
     }
     let exe = ffmpeg::resolve(&app, &ffmpeg::custom_dir(&app))?.ffmpeg;
+    // The pipe server must exist before ffmpeg opens its inputs, and dies
+    // with the job; if the spawn below fails, `audio` drops and stops it.
+    let audio = match task.audio.as_ref() {
+        Some(spec) => Some(recaudio::start(&app, &task.id, spec)?),
+        None => None,
+    };
 
     let mut cmd = Command::new(&exe);
     // stdin stays open so the user can stop gracefully with `q` (ffmpeg then
@@ -132,6 +148,7 @@ pub fn start_task(
         stdin: Mutex::new(stdin),
         stopped: AtomicBool::new(false),
         killed: AtomicBool::new(false),
+        audio,
     });
     registry.jobs.lock().unwrap().insert(task.id.clone(), handle.clone());
 

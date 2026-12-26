@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { NButton, NSplit, NTab, NTabs } from "naive-ui";
+import { NSplit, NTab, NTabs } from "naive-ui";
 import { useI18n } from "vue-i18n";
 import { isTauri, onDragDrop, type Point } from "@/lib/tauri";
-import { hotkeyLabel, matchesHotkey } from "@/lib/hotkeys";
+import { matchesHotkey } from "@/lib/hotkeys";
 import { presetById } from "@/lib/presets";
 import { useReport } from "@/lib/useReport";
 import { settings } from "@/stores/settings";
@@ -86,30 +86,11 @@ function onTabChange(value: string | number): void {
 /** Tasks not finished yet, shown next to the queue tab. */
 const openCount = computed(() => pendingCount.value + runningCount.value);
 
-const startLabel = computed(() =>
-  pendingCount.value > 0 ? t("params.startAllCount", { count: pendingCount.value }) : t("params.startAll"),
-);
-
-/** Tooltip text, naming the shortcut that triggers the same action. */
-function withShortcut(hint: string, hotkey: string): string {
-  return hotkey ? `${hint} (${hotkeyLabel(hotkey)})` : hint;
-}
-
-const startTitle = computed(() =>
-  pendingCount.value === 0 ? t("params.noPending") : withShortcut(t("params.startHint"), settings.hotkeyStart),
-);
-// While stopping, the button force-kills but the shortcut only waits, so it is not advertised there.
-const stopTitle = computed(() =>
-  tasks.halting ? t("params.forceStopHint") : withShortcut(t("params.stopHint"), settings.hotkeyStop),
-);
-
+// The "start all" / "stop all" buttons live in the queue header (TaskQueue);
+// the start shortcut here triggers the same action from any tab.
 function onStart(): void {
   // Running tasks are best followed on the queue page.
   if (startAll()) ui.tab = "queue";
-}
-
-function onStop(): void {
-  void stopAll(tasks.halting);
 }
 
 // ---- "clear the task list": both entry points (queue header, menu) confirm first ----
@@ -304,7 +285,7 @@ onUnmounted(() => {
     <TitleBar />
     <MenuBar />
     <main ref="mainEl" class="app-main">
-      <!-- The two main pages; "start all" and the red "stop all" stay in reach on both -->
+      <!-- The main pages; start / stop all live in the queue header -->
       <NTabs
         class="main-tabs"
         type="line"
@@ -322,16 +303,6 @@ onUnmounted(() => {
         </NTab>
         <NTab name="recScreen">{{ t("preset.screenRecord.name") }}</NTab>
         <NTab name="recStream">{{ t("preset.streamRecord.name") }}</NTab>
-        <template #suffix>
-          <NButton v-if="isRunning" type="error" :title="stopTitle" @click="onStop">
-            <template #icon><Icon name="stop" :size="14" /></template>
-            {{ tasks.halting ? t("params.forceStop") : t("params.stopAll") }}
-          </NButton>
-          <NButton type="primary" :disabled="pendingCount === 0" :title="startTitle" @click="onStart">
-            <template #icon><Icon name="play" :size="14" /></template>
-            {{ startLabel }}
-          </NButton>
-        </template>
       </NTabs>
 
       <!-- Folded, the workspace takes everything but the console header: NSplit also takes a CSS length as its size -->
@@ -390,11 +361,6 @@ onUnmounted(() => {
   flex-shrink: 0;
   padding: 0 4px;
 }
-.main-tabs :deep(.n-tabs-nav__suffix) {
-  gap: 8px;
-  padding-right: 8px;
-}
-
 .queue-tab {
   display: inline-flex;
   align-items: center;

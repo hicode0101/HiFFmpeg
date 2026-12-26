@@ -2,6 +2,7 @@ pub mod commands;
 pub mod config;
 pub mod ffmpeg;
 pub mod jobs;
+pub mod recaudio;
 
 use std::sync::Arc;
 use config::AppConfig;
@@ -26,6 +27,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(jobs::JobRegistry::default()))
+        .manage(recaudio::MicMeterState::default())
         .setup(|app| {
             // Load persisted settings once and share them via managed state.
             let cfg = AppConfig::load(app.handle())?;
@@ -67,7 +69,11 @@ pub fn run() {
             commands::app_version,
             commands::ffmpeg_status,
             commands::probe_media,
-            commands::list_audio_devices,
+            commands::list_displays,
+            commands::list_mics,
+            commands::start_mic_meter,
+            commands::stop_mic_meter,
+            commands::get_mic_level,
             commands::classify_paths,
             commands::list_dir,
             commands::open_path,

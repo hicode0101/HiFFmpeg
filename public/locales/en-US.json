@@ -91,7 +91,20 @@
     "live": "Recording",
     "startBtn": "Start recording",
     "stopBtn": "Stop recording",
-    "stopHint": "Stops gracefully: FFmpeg finalizes the file on its own"
+    "stopHint": "Stops gracefully: FFmpeg finalizes the file on its own",
+    "source": "Source",
+    "sourceAll": "All displays",
+    "primary": "Primary",
+    "sourceHint": "Pick the monitor to record; re-select after refreshing the list",
+    "systemAudio": "Share system sound",
+    "mic": "Enable microphone",
+    "micDevice": "Microphone",
+    "micDefault": "System default",
+    "micNone": "No microphone found",
+    "micVolume": "Microphone volume",
+    "micLevel": "Live level",
+    "refresh": "Refresh",
+    "refreshFailed": "Could not list items"
   },
   "category": {
     "convert": "Convert",
@@ -153,7 +166,7 @@
     },
     "screenRecord": {
       "name": "Screen recording",
-      "desc": "Record the whole screen or a region with gdigrab, optionally with DirectShow audio devices. The file is finalized when you stop."
+      "desc": "Record the whole screen, a specific display, or a region, with system sound and microphone mixed in. The file is finalized when you stop."
     },
     "streamRecord": {
       "name": "Record a stream",
@@ -187,7 +200,7 @@
     "gopHint": "One keyframe every N frames (-g); leave empty for the encoder default",
     "pixfmt": "Compatible pixel format",
     "pixfmtHint": "-pix_fmt yuv420p: playable by most players",
-    "drawMouse": "Show mouse pointer",
+    "drawMouse": "Show mouse cursor",
     "channels": "Channels",
     "sampleRate": "Sample rate",
     "seekMode": "Seek mode",
@@ -247,12 +260,6 @@
     "regionWidth": "Width",
     "regionHeight": "Height",
     "captureFps": "Capture frame rate",
-    "audioDevices": "Audio devices",
-    "audioDevicesHint": "DirectShow devices, several allowed; system sound needs a Stereo Mix device",
-    "audioDevicesPlaceholder": "Pick audio devices",
-    "audioDevicesRefresh": "Refresh device list",
-    "audioDevicesNone": "No audio devices found",
-    "audioDevicesFailed": "Could not list devices",
     "streamUrl": "Stream URL",
     "streamMode": "Record mode",
     "recordDuration": "Record duration",
@@ -402,8 +409,8 @@
     "copyCommand": "Copy command",
     "forceStop": "Force stop",
     "forceStopHint": "Kill FFmpeg now; the output file may be unplayable",
-    "startAll": "Start all",
-    "startAllCount": "Start all ({count})",
+    "startAll": "Start all tasks",
+    "startAllCount": "Start all tasks ({count})",
     "noPending": "No queued tasks",
     "startHint": "Start every queued task in list order",
     "stopHint": "Stop every running task and let FFmpeg finalize the files; flushing takes a moment, force stop stays available",
@@ -414,7 +421,7 @@
     "outputTitle": "Output",
     "overwrite": "Overwrite existing output files",
     "overwriteHint": "When off, existing files are skipped with a notice",
-    "stopAll": "Stop all",
+    "stopAll": "Stop all tasks",
     "stop": "Stop"
   },
   "console": {

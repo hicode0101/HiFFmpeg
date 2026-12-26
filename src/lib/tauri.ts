@@ -11,8 +11,8 @@ export interface AppConfig {
   hotkeyStart: string;
   hotkeyStop: string;
   /** Queue start / stop drive the task list; the record pair drives the screen recording. */
-  hotkeyRecStart: string;
-  hotkeyRecStop: string;
+  hotkeyRecordStart: string;
+  hotkeyRecordStop: string;
   /** Tasks that may run at the same time, stored as text ("1"…"16") like every other field. */
   maxConcurrent: string;
 }
@@ -38,9 +38,29 @@ export interface PathEntry {
   size: number;
 }
 
-export interface DeviceList {
-  audio: string[];
-  video: string[];
+/** One monitor as listed by the recorder tab's source picker. */
+export interface DisplayInfo {
+  /** Zero-based index; the UI numbers monitors "Display N" as index + 1. */
+  index: number;
+  /** Label base, e.g. "Display 1". */
+  name: string;
+  width: number;
+  height: number;
+  /** The monitor carrying the desktop origin (0,0) / taskbar. */
+  primary: boolean;
+  /** Virtual-desktop origin, for gdigrab's `-offset_x` / `-offset_y`. */
+  x: number;
+  y: number;
+}
+
+/** Native audio capture requested alongside a screen recording. */
+export interface RecAudioSpec {
+  systemAudio: boolean;
+  micEnabled: boolean;
+  /** Microphone device name; "" = system default input. */
+  micDevice: string;
+  /** Microphone volume in percent (0..=200), applied while mixing. */
+  micVolume: number;
 }
 
 export interface TaskSpec {
@@ -48,6 +68,8 @@ export interface TaskSpec {
   args: string[];
   /** Directory created (recursively) before ffmpeg starts. */
   outputDir?: string;
+  /** Recording audio capture (Rust mixes loopback/mic into the pipe the args open). */
+  audio?: RecAudioSpec;
 }
 
 export interface Progress {
@@ -109,7 +131,11 @@ export const api = {
   ffmpegStatus: () => invoke<FfmpegStatus>("ffmpeg_status"),
   probeMedia: (path: string) =>
     invoke<Record<string, unknown> | null>("probe_media", { path }),
-  listAudioDevices: () => invoke<DeviceList>("list_audio_devices"),
+  listDisplays: () => invoke<DisplayInfo[]>("list_displays"),
+  listMics: () => invoke<string[]>("list_mics"),
+  startMicMeter: (device: string) => invoke<void>("start_mic_meter", { device }),
+  stopMicMeter: () => invoke<void>("stop_mic_meter"),
+  getMicLevel: () => invoke<number>("get_mic_level"),
   classifyPaths: (paths: string[]) =>
     invoke<PathEntry[]>("classify_paths", { paths }),
   listDir: (path: string, exts: string[]) =>

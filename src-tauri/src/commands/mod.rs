@@ -63,55 +63,111 @@ pub fn probe_media(app: AppHandle, path: String) -> Result<serde_json::Value, St
     })
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DeviceList {
-    pub audio: Vec<String>,
-    pub video: Vec<String>,
+pub struct DisplayInfo {
+    /// Zero-based index; the UI numbers monitors "Display N" as index + 1.
+    pub index: usize,
+    /// Label base, e.g. "Display 1".
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    /// The monitor carrying the desktop origin (0,0) / taskbar.
+    pub primary: bool,
+    /// Virtual-desktop origin, for gdigrab's `-offset_x` / `-offset_y`.
+    pub x: i32,
+    pub y: i32,
 }
 
-/// DirectShow device friendly names, as printed by
-/// `ffmpeg -list_devices true -f dshow -i dummy` (they arrive on stderr).
+/// Monitors for the recorder tab's source picker: primary first, then
+/// top-to-bottom / left-to-right, so "Display N" keeps a stable meaning.
 #[tauri::command(async)]
-pub fn list_audio_devices(app: AppHandle) -> Result<DeviceList, String> {
-    let exe = ffmpeg::resolve(&app, &ffmpeg::custom_dir(&app))?.ffmpeg;
-    let output = no_window(&mut Command::new(exe))
-        .args(["-list_devices", "true", "-f", "dshow", "-i", "dummy"])
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&output.stderr);
-
-    let mut list = DeviceList::default();
-    // Devices without a `(audio)` / `(video)` suffix inherit the section they are listed under.
-    let mut section = "video";
-    for raw in text.lines() {
-        // `[dshow @ 000001] DirectShow audio devices` -> `DirectShow audio devices`
-        let Some((_, rest)) = raw.trim_start().strip_prefix("[dshow").and_then(|r| r.split_once(']')) else {
-            continue;
-        };
-        let body = rest.trim();
-        if body.starts_with("DirectShow audio devices") {
-            section = "audio";
-        } else if body.starts_with("DirectShow video devices") {
-            section = "video";
-        } else if let Some((name, tail)) = quote(body) {
-            // `"Microphone (Realtek)" (audio)`; the "Alternative name" lines are skipped.
-            if tail.contains("(audio)") || (section == "audio" && !tail.contains("(video)")) {
-                list.audio.push(name.to_string());
-            } else {
-                list.video.push(name.to_string());
-            }
+#[allow(unused_variables)]
+pub fn list_displays() -> Result<Vec<DisplayInfo>, String> {
+    #[cfg(windows)]
+    unsafe extern "system" fn collect(
+        hmon: windows::Win32::Graphics::Gdi::HMONITOR,
+        _hdc: windows::Win32::Graphics::Gdi::HDC,
+        _rect: *mut windows::Win32::Foundation::RECT,
+        lparam: windows::Win32::Foundation::LPARAM,
+    ) -> windows::core::BOOL {
+        let out = &mut *(lparam.0 as *mut Vec<DisplayInfo>);
+        // MONITORINFOF_PRIMARY sits in WindowsAndMessaging, not Gdi.
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFOEXW};
+        use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if GetMonitorInfoW(hmon, &mut info.monitorInfo).as_bool() {
+            let rc = info.monitorInfo.rcMonitor;
+            out.push(DisplayInfo {
+                index: 0,
+                name: String::new(),
+                width: (rc.right - rc.left).max(0) as u32,
+                height: (rc.bottom - rc.top).max(0) as u32,
+                primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+                x: rc.left,
+                y: rc.top,
+            });
         }
+        windows::core::BOOL(1)
     }
-    Ok(list)
+
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::LPARAM;
+        use windows::Win32::Graphics::Gdi::EnumDisplayMonitors;
+        let mut monitors: Vec<DisplayInfo> = Vec::new();
+        // Safe: the callback only appends to the vector we own below.
+        if !unsafe {
+            EnumDisplayMonitors(
+                None,
+                None,
+                Some(collect),
+                LPARAM(&mut monitors as *mut _ as isize),
+            )
+        }
+        .as_bool()
+        {
+            return Err("EnumDisplayMonitors failed".into());
+        }
+        monitors.sort_by_key(|d| (!d.primary, d.y, d.x));
+        for (i, d) in monitors.iter_mut().enumerate() {
+            d.index = i;
+            d.name = format!("Display {}", i + 1);
+        }
+        Ok(monitors)
+    }
+    #[cfg(not(windows))]
+    {
+        Err("display enumeration is only supported on Windows".into())
+    }
 }
 
-/// Split `"friendly name" trailing text` into its parts.
-fn quote(body: &str) -> Option<(&str, &str)> {
-    let rest = body.strip_prefix('"')?;
-    let (name, tail) = rest.split_once('"')?;
-    Some((name, tail))
+/// Microphone (input) device names for the recorder tab, de-duplicated in
+/// host order — the same names the audio capture matches devices by.
+#[tauri::command(async)]
+pub fn list_mics() -> Result<Vec<String>, String> {
+    crate::recaudio::list_mics()
+}
+
+/// Live microphone input level (RMS dBFS × 10, -900..=0) for the recorder
+/// tab's level bar; started/stopped by the UI, polled ~7×/s.
+#[tauri::command(async)]
+pub fn start_mic_meter(
+    state: State<'_, crate::recaudio::MicMeterState>,
+    device: String,
+) -> Result<(), String> {
+    crate::recaudio::start_mic_meter(&state, device)
+}
+
+#[tauri::command(async)]
+pub fn stop_mic_meter(state: State<'_, crate::recaudio::MicMeterState>) {
+    crate::recaudio::stop_mic_meter(&state);
+}
+
+#[tauri::command(async)]
+pub fn get_mic_level(state: State<'_, crate::recaudio::MicMeterState>) -> i32 {
+    crate::recaudio::get_mic_level(&state)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -226,12 +282,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn splits_quoted_device_name() {
-        assert_eq!(
-            quote("\"Microphone Array (Realtek Audio)\" (audio)"),
-            Some(("Microphone Array (Realtek Audio)", " (audio)"))
-        );
-        assert_eq!(quote("Alternative name \"@device_cm_1\""), None);
-        assert_eq!(quote("DirectShow audio devices"), None);
+    fn display_sort_puts_primary_first_then_reading_order() {
+        let mut displays = vec![
+            DisplayInfo { index: 0, name: String::new(), width: 1920, height: 1080, primary: false, x: -1920, y: 0 },
+            DisplayInfo { index: 0, name: String::new(), width: 2560, height: 1440, primary: true, x: 0, y: 0 },
+            DisplayInfo { index: 0, name: String::new(), width: 1920, height: 1080, primary: false, x: 2560, y: 1440 },
+        ];
+        displays.sort_by_key(|d| (!d.primary, d.y, d.x));
+        for (i, d) in displays.iter_mut().enumerate() {
+            d.index = i;
+            d.name = format!("Display {}", i + 1);
+        }
+        assert_eq!(displays[0].name, "Display 1");
+        assert!(displays[0].primary);
+        assert_eq!(displays[1].x, -1920);
+        assert_eq!(displays[2].x, 2560);
     }
 }

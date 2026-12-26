@@ -15,6 +15,7 @@ import { api, pickFolder } from "@/lib/tauri";
 import { useReport } from "@/lib/useReport";
 import { currentValues, presetState } from "@/stores/preset";
 import { recInput, recording, startRecording, stopRecording, type RecKind } from "@/stores/recording";
+import CaptureSourcePanel from "./CaptureSourcePanel.vue";
 import FieldRenderer from "./FieldRenderer.vue";
 import Icon from "./Icon.vue";
 
@@ -134,6 +135,8 @@ function revealResult(): void {
 
     <div class="rec-body" :class="{ locked: running }">
       <section class="rec-section">
+        <!-- Screen recording: source picker + system sound / microphone (values live in the same draft) -->
+        <CaptureSourcePanel v-if="preset.id === 'screen_record'" :values="values" />
         <div :key="preset.id" class="form-grid">
           <FieldRenderer v-for="field in fields" :key="field.key" :field="field" :values="values" />
         </div>

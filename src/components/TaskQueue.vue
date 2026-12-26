@@ -2,9 +2,11 @@
 import { computed } from "vue";
 import { NButton, NProgress } from "naive-ui";
 import { useI18n } from "vue-i18n";
+import { hotkeyLabel } from "@/lib/hotkeys";
 import { presetById } from "@/lib/presets";
 import { consoleState } from "@/stores/console";
 import { openTaskEditor } from "@/stores/newTask";
+import { settings } from "@/stores/settings";
 import {
   clearableCount,
   clearFinished,
@@ -21,6 +23,8 @@ import {
   revealOutput,
   runningCount,
   runTask,
+  startAll,
+  stopAll,
   stopTask,
   tasks,
   type Task,
@@ -29,8 +33,35 @@ import { ui } from "@/stores/ui";
 import Icon from "./Icon.vue";
 
 // The queue page: every task that was added, in the order it will run.
-// Each row can start its own task; "start all" lives in the tab bar.
+// Each row can start its own task; the header holds the queue-wide buttons.
 const { t } = useI18n();
+
+// ---- "start all" / "stop all" (the shortcuts in AppShell do the same) ----
+
+const startLabel = computed(() =>
+  pendingCount.value > 0 ? t("params.startAllCount", { count: pendingCount.value }) : t("params.startAll"),
+);
+
+/** Tooltip text, naming the shortcut that triggers the same action. */
+function withShortcut(hint: string, hotkey: string): string {
+  return hotkey ? `${hint} (${hotkeyLabel(hotkey)})` : hint;
+}
+
+const startTitle = computed(() =>
+  pendingCount.value === 0 ? t("params.noPending") : withShortcut(t("params.startHint"), settings.hotkeyStart),
+);
+// While stopping, the button force-kills but the shortcut only waits, so it is not advertised there.
+const stopTitle = computed(() =>
+  tasks.halting ? t("params.forceStopHint") : withShortcut(t("params.stopHint"), settings.hotkeyStop),
+);
+
+function onStart(): void {
+  startAll();
+}
+
+function onStopAll(): void {
+  void stopAll(tasks.halting);
+}
 
 const counts = computed(() => ({
   pending: pendingCount.value,
@@ -82,6 +113,26 @@ function onRetry(task: Task): void {
       <NButton size="small" quaternary @click="ui.tab = 'create'">
         <template #icon><Icon name="plus" :size="15" /></template>
         {{ t("tabs.create") }}
+      </NButton>
+      <NButton
+        size="small"
+        type="primary"
+        :disabled="pendingCount === 0"
+        :title="startTitle"
+        @click="onStart"
+      >
+        <template #icon><Icon name="play" :size="14" /></template>
+        {{ startLabel }}
+      </NButton>
+      <NButton
+        v-if="runningCount > 0"
+        size="small"
+        type="error"
+        :title="stopTitle"
+        @click="onStopAll"
+      >
+        <template #icon><Icon name="stop" :size="14" /></template>
+        {{ tasks.halting ? t("params.forceStop") : t("params.stopAll") }}
       </NButton>
       <span v-if="counts.pending" class="chip">{{ t("tasks.countPending", { count: counts.pending }) }}</span>
       <span v-if="counts.running" class="chip running">{{ t("tasks.countRunning", { count: counts.running }) }}</span>

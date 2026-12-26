@@ -27,7 +27,7 @@ src/
 public/locales/       # 语言包，一种语言一个 JSON
 scripts/              # gen-icon.mjs、sync-version.mjs、fetch-ffmpeg.mjs
 FFmpegBin/            # FFmpeg 二进制（git-ignore，仅提交 README.md）
-src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs / jobs.rs → commands/
+src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs / jobs.rs / recaudio.rs → commands/
 ```
 
 新组件进 `components/`，纯函数进 `lib/`，状态进 `stores/`，IPC 封装进 `lib/tauri.ts` 的 `api` 对象，**组件里不得直接 `invoke()`**，也不得直接调用 Tauri 插件的 JS API（对话框、事件订阅一律经 `lib/tauri.ts` 封装）。
@@ -68,8 +68,8 @@ src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs 
 
 - 窗口：`decorations:false` + 不透明 + 居中，1080×720 / min 800×560；全局禁用 WebView2 默认右键菜单（`lib.rs` setup 中 `with_webview`）
 - 标题栏：整栏拖拽，右侧 最小化/最大化/关闭 三钮；菜单栏：`NDropdown trigger="manual" size="large"`，经典交互，`min-width:300px`，菜单项带 `Icon` 图标；右侧固定 主题切换 + 设置齿轮
-- 主区布局：`AppShell.vue` 顶部是四个主 Tab（`NTabs type="line"`，`ui.tab`）——**新建任务**（`TaskTypeGrid`：图标在上、类型名称在下的瓷砖网格，按分类分组，瓷砖即拖放目标 `data-drop-preset`）、**任务队列**（`TaskQueue`：队列行 + 头部统计/操作）与两个**录制选项卡**（`RecorderTab`，`preset-id` 参数化：屏幕录制 / 网络流录制），Tab 的 `#suffix` 槽固定放"开始全部"与红色"停止全部"两钮（只作用于队列）；`NTabs` 下方用 `NSplit`（纵向）分工作区与 **`LogConsole`**；全窗拖放时显示遮罩（`tasks.dragging`，瓷砖高亮 `tasks.dropPresetId`）
-- **录制选项卡**（`components/RecorderTab.vue` + `stores/recording.ts`）：`Preset.standalone: true` 的场景（屏幕录制 / 网络流录制）不进任务类型网格、不进类型选择器、不入队——表单（`FieldRenderer` + `preset.ts` 草稿）+ 命令预览 + "开始录制"按钮，点按立即经 `api.startTask` 启动 ffmpeg（进程 id 前缀 `rec_screen_` / `rec_stream_`，两类可同时录制）；运行中按钮变红"停止录制"，再点变"强制结束"（与队列两态一致）；优雅停止即完成（文件已写完），强制结束才是不完整；完成结果（输出文件 + 打开/所在文件夹）显示在选项卡底部。`recording.ts` 的 done 监听按 `rec_` 前缀路由，`tasks.ts` 的 `onDone` 对 `rec_*` 直接跳过
+- 主区布局：`AppShell.vue` 顶部是四个主 Tab（`NTabs type="line"`，`ui.tab`）——**新建任务**（`TaskTypeGrid`：图标在上、类型名称在下的瓷砖网格，按分类分组，瓷砖即拖放目标 `data-drop-preset`）、**任务队列**（`TaskQueue`：队列行 + 头部统计/操作）与两个**录制选项卡**（`RecorderTab`，`preset-id` 参数化：屏幕录制 / 网络流录制）；"开始全部任务"与红色"停止全部任务"两钮（只作用于队列）固定在**任务队列头部的"新建任务"按钮之后**（`TaskQueue.vue`，AppShell 的快捷键触发同一动作）；`NTabs` 下方用 `NSplit`（纵向）分工作区与 **`LogConsole`**；全窗拖放时显示遮罩（`tasks.dragging`，瓷砖高亮 `tasks.dropPresetId`）
+- **录制选项卡**（`components/RecorderTab.vue` + `stores/recording.ts`）：`Preset.standalone: true` 的场景（屏幕录制 / 网络流录制）不进任务类型网格、不进类型选择器、不入队——表单（`FieldRenderer` + `preset.ts` 草稿）+ 命令预览 + "开始录制"按钮，点按立即经 `api.startTask` 启动 ffmpeg（进程 id 前缀 `rec_screen_` / `rec_stream_`，两类可同时录制）；屏幕录制标签在表单上方有采集面板（`CaptureSourcePanel.vue`，值写入同一草稿）：**来源**下拉（`api.listDisplays` + 刷新，"全部屏幕"或指定显示器——选中即把该屏虚拟桌面坐标存入 `sourceRect` 并裁剪 gdigrab，手动区域字段只在"全部屏幕"下显示）、**分享系统声音 / 显示鼠标光标 / 启用麦克风**三开关、麦克风设备（含"系统默认"）/ 音量滑杆（0–200%）/ 实时电平（`start_mic_meter` 独立采集流 + 150ms 轮询 `get_mic_level`）；运行中按钮变红"停止录制"，再点变"强制结束"（与队列两态一致）；优雅停止即完成（文件已写完），强制结束才是不完整；完成结果（输出文件 + 打开/所在文件夹）显示在选项卡底部。`recording.ts` 的 done 监听按 `rec_` 前缀路由，`tasks.ts` 的 `onDone` 对 `rec_*` 直接跳过
 - **新建任务流程**（`stores/newTask.ts`）：点击瓷砖 / 拖放到瓷砖上 → 打开该类型的任务设置对话框 `TaskDialog`（输入文件 / 参数 / 输出 / 命令预览，一个文件一个任务）；拖到空白处或菜单"添加文件"→ 先弹 `TypeChooserDialog` 选类型；对话框暂存输入会过滤 `fitsPreset` 并逐个 ffprobe（确认按钮在探测完成前保持禁用）；打开时备份参数草稿、取消时还原，确认后任务携带参数快照入队；编辑队列任务复用同一对话框
 - **任务队列与并行调度**（`stores/tasks.ts`）：任务自包含（`presetId` + `values` / `outDir` / `overwrite` 快照），`pump()` 在有空位（`runningCount < settings.maxConcurrent`）时按列表顺序启动 pending 任务；行内"执行"只跑该任务，"开始全部"按队列推进；行内"停止"只停该任务（队列继续），顶栏 / 菜单 / 快捷键的"停止"= 停止全部（`queueRunning = false`，剩余任务保持 pending）；并行数在设置中可调（1–16），调大立即补位、调小不中断在跑任务；"清空列表"（队列头部按钮与菜单项）必须先经 `ConfirmDialog` 确认（`ui.clearConfirmOpen`，运行中的任务不会被清掉）
 - **控制台可折叠**：`ui.consoleCollapsed` 为真时只剩 36px 的标题栏（显示最新一行日志），工作区占满其余高度。此时给 `NSplit` 的 `size` 传 CSS 长度 `calc(100% - 42px)`（标题栏 + 分隔条），由浏览器换算、无需测量容器；`NSplit` 的拖动事件改以像素上报，`onSplitResize` 据此区分"单击 / 往下拖（保持折叠）"与"往上拖（展开）"。展开后恢复折叠前的比例和滚动位置
@@ -77,7 +77,7 @@ src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs 
 - 状态栏：状态点（就绪绿 / 运行蓝 / 停止黄 / 无 FFmpeg 红）+ 运行文案 + **FFmpeg 版本徽标**（点击打开设置）+ 版本号（浏览器环境隐藏）
 - 弹窗：**一律用统一基础组件 `components/DialogCard.vue` 创建**；关闭仅能通过标题栏 X 或 footer 插槽按钮
 - **toast（操作反馈）**：右下角，类型语义强制：成功 `message.success`、提示 `message.info`、失败 `message.error`、警告 `message.warning`；文案统一经 `lib/useReport.ts`
-- **停止按钮一律红色**：顶栏"停止全部 / 强制结束"两态与任务队列行内的停止按钮都是实心 `type="error"`，任务菜单的"停止"项同为红色（选项 `props.class = "menu-danger"` 落在 `.n-dropdown-option-body` 上，`global.css` 覆盖 Naive 的颜色变量）；`fluent.ts` 两个主题都要同时给 `errorColorHover` / `errorColorPressed`
+- **停止按钮一律红色**：任务队列头部"停止全部任务 / 强制结束"两态与任务队列行内的停止按钮都是实心 `type="error"`，任务菜单的"停止"项同为红色（选项 `props.class = "menu-danger"` 落在 `.n-dropdown-option-body` 上，`global.css` 覆盖 Naive 的颜色变量）；`fluent.ts` 两个主题都要同时给 `errorColorHover` / `errorColorPressed`
 - **快捷键（四组动作，作用域强制）**：设置弹窗录入（`HotkeyInput.vue`），值在 `stores/settings.ts`，规范化 / 校验 / 匹配在 `lib/hotkeys.ts`（`HotkeyAction = start | stop | recStart | recStop`），监听在 `AppShell` 的 `window` keydown。**`hotkeyStart` / `hotkeyStop` 只作用于任务队列**（开始全部 / 停止全部）；**`hotkeyRecStart` / `hotkeyRecStop` 只驱动屏幕录制**（开始录制 / 优雅停止）；其它选项卡的按钮默认不配快捷键。默认值：`Ctrl+Enter` / `Ctrl+Q` / `Ctrl+Alt+R` / `Ctrl+Alt+S`（`config.rs` 的 `Default` 与 `lib/hotkeys.ts` 的 `DEFAULT_HOTKEYS` 两处镜像，必须一致；`Ctrl+Shift+R` 在保留名单——WebView2 硬刷新）。规则：运行中"停止"优先（同一键即启停切换，录制对同理）；重复按键、IME 合成中、`defaultPrevented` 的事件、弹窗打开时一律不触发；裸键（Esc、F 键）在菜单 / 下拉打开时让位——弹层状态要在**捕获阶段**记录（Naive 在监听器之间就会重渲染，冒泡时刚关掉的弹层已显示为关闭）；**停止类快捷键只做优雅停止，绝不升级为强制结束**
 - 图标一律 `Icon.vue` + `lib/icons.ts` 行内 SVG（24 网格 1.6 描边），不引第三方图标库；滚动条用 global.css 的 Fluent 细样式
 
@@ -92,7 +92,7 @@ src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs 
 
 - 新增命令三步：`commands/mod.rs` 或 `jobs.rs` 写 `#[tauri::command]` → `lib.rs` 注册 → `lib/tauri.ts` 的 `api` 封装
 - **会阻塞的命令必须标 `#[tauri::command(async)]`**（放线程池执行，不卡主线程）；普通同步命令在主线程执行，只做瞬时工作
-- 现有命令：`get_config` / `save_config` / `app_version` / `ffmpeg_status` / `probe_media` / `list_audio_devices` / `classify_paths` / `list_dir` / `open_path` / `write_text_file` / `default_output_dir` / `start_task` / `stop_task`
+- 现有命令：`get_config` / `save_config` / `app_version` / `ffmpeg_status` / `probe_media` / `list_displays`（显示器枚举，主屏优先排序） / `list_mics` / `start_mic_meter` / `stop_mic_meter` / `get_mic_level`（录制电平表） / `classify_paths` / `list_dir` / `open_path` / `write_text_file` / `default_output_dir` / `start_task` / `stop_task`；`start_task` 的 `TaskSpec` 可带 `audio`（屏幕录制音频：`systemAudio` / `micEnabled` / `micDevice` / `micVolume`）
 - 事件（`lib/tauri.ts` 订阅，`stores/tasks.ts` 的 `bindTaskEvents()` 在 App 挂载时绑定）：`ffmpeg://log`（单行输出 + 解析出的进度）、`ffmpeg://done`（退出码 + 是否用户停止）
 - 所有前端代码必须兼容纯浏览器运行（`isTauri()` 分支 + try/catch），保证无 Tauri 时可独立调试与可视化验证；浏览器模式下"添加文件"退化为隐藏 `<input type="file">`（只拿到文件名），开始执行时在控制台提示无法调用 FFmpeg
 - 外部链接用 `openExternal()`；原生文件 / 文件夹 / 保存对话框用 `lib/tauri.ts` 的 `pickFiles` / `pickFolder` / `pickSaveFile`
@@ -130,6 +130,7 @@ src-tauri/src/        # main.rs → lib.rs(Builder) → config.rs → ffmpeg.rs 
 
 - 所有场景定义在 `src/lib/presets.ts` 的 `PRESETS`，每项是一个 `Preset`：元信息（`id` / `category` / `icon` / `nameKey` / `descKey` / `input` / `accepts` / `suffix` / `standalone`）+ 声明式 `fields` + `build()`；**队列类任务由 `TaskTypeGrid` 网格呈现，表单与命令预览由 `TaskDialog` + `FieldRenderer` 通用渲染，新增场景不写新组件**；`standalone: true` 的场景（屏幕录制 / 网络流录制）只出现在自己的 `RecorderTab` 选项卡（见第 7 节），网格 / 类型选择器 / 队列一律排除
 - **录制类点"停止"就是完成**（屏幕录制 / 网络流录制，`stores/recording.ts`）：优雅停止（`q`）写完文件后按成功收尾（toast + 打开输出）；只有强制结束才算不完整。为此 `jobs.rs` 的 `DoneEvent` 区分 `stopped`（用户要求停止）与 `killed`（强杀 / `q` 无法投递被兜底 kill）
+- **屏幕录制的音频管线**（`src-tauri/src/recaudio.rs`，移植 HiScreen 的成熟实现）：系统声音 = WASAPI loopback（默认渲染设备，保留前两声道），麦克风 = cpal 按设备名打开（空名 = 系统默认）；两源各自线性插值重采样到 48kHz、Rust 内混音（麦克风增益 = 音量百分比、逐样本钳制）后以 20ms 块写入命名管道 `\\.\pipe\hiffmpeg-audio-<id>`，ffmpeg 以 `-f f32le -ar 48000 -ac 2 -i <管道>` 作为第二输入（命令里的 `REC_AUDIO_PIPE` 占位符由 `recording.ts` 在启动前替换成真实管道名，预览中保持占位符）；捕获线程等管道连接后才开始推流、源死亡自动补静音并每 2 秒重试，`TaskSpec.audio` 随任务启动、`JobHandle.audio` 随任务结束丢弃（kill_all 同样覆盖）；不依赖"立体声混音"。源选择/开关默认值：系统声音开、麦克风关
 - `build(ctx)` 接收 `{ values, task, outDir, overwrite }`，返回 `{ args, output, outputDir?, multi? }`；参数缺失 / 非法时抛 `PresetError(i18nKey, params)`，由执行器翻译后写入日志
 - **参数书写以官方文档为准**（<https://ffmpeg.org/ffmpeg.html>）：区分输入选项与输出选项（`-ss` 前置 / 后置、`-map`、`-c`、`-t` 等输出选项必须在 `-i` 之后）；弃用项不用（`-ab` → `-b:a`，`-s` → `-vf scale`，`-metadata:s:v rotate` → `-display_rotation`）
 - 输出选项永远显式给 `-y` 或 `-n`（stdin 被占用，ffmpeg 的交互式覆盖询问无法回答）

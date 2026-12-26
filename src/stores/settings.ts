@@ -58,8 +58,8 @@ export async function loadSettings(): Promise<void> {
     // (hand-edited config) is dropped the same way.
     settings.hotkeyStart = normalizeHotkey(cfg.hotkeyStart);
     settings.hotkeyStop = normalizeHotkey(cfg.hotkeyStop);
-    settings.hotkeyRecStart = normalizeHotkey(cfg.hotkeyRecStart);
-    settings.hotkeyRecStop = normalizeHotkey(cfg.hotkeyRecStop);
+    settings.hotkeyRecStart = normalizeHotkey(cfg.hotkeyRecordStart);
+    settings.hotkeyRecStop = normalizeHotkey(cfg.hotkeyRecordStop);
     settings.maxConcurrent = normalizeConcurrency(cfg.maxConcurrent);
   } catch {
     // Running outside Tauri (e.g. plain browser) — keep defaults.
@@ -75,8 +75,8 @@ async function persistSettings(): Promise<void> {
       ffmpegDir: settings.ffmpegDir,
       hotkeyStart: settings.hotkeyStart,
       hotkeyStop: settings.hotkeyStop,
-      hotkeyRecStart: settings.hotkeyRecStart,
-      hotkeyRecStop: settings.hotkeyRecStop,
+      hotkeyRecordStart: settings.hotkeyRecStart,
+      hotkeyRecordStop: settings.hotkeyRecStop,
       maxConcurrent: String(settings.maxConcurrent),
     });
   } catch {
