@@ -17,16 +17,31 @@ const body = ref<HTMLElement | null>(null);
 // False once the user scrolled up, so auto-scroll does not fight them.
 let atBottom = true;
 
+// The recorders are not queue tasks, so they get two fixed filter entries
+// matched by the `rec_` process-id prefixes.
+const REC_FILTERS: Array<{ value: string; prefix: string }> = [
+  { value: "rec:screen", prefix: "rec_screen_" },
+  { value: "rec:stream", prefix: "rec_stream_" },
+];
+
 const filterOptions = computed(() => [
   { value: "all", label: t("console.allTasks") },
+  ...REC_FILTERS.map((f) => ({
+    value: f.value,
+    label: f.value === "rec:screen" ? t("preset.screenRecord.name") : t("preset.streamRecord.name"),
+  })),
   ...tasks.list.map((task) => ({ value: task.id, label: taskName(task.id) })),
 ]);
 
-const entries = computed(() =>
-  consoleState.filterTaskId === "all"
-    ? consoleState.entries
-    : consoleState.entries.filter((e) => e.taskId === consoleState.filterTaskId),
-);
+function matchesFilter(taskId: string | null): boolean {
+  const filter = consoleState.filterTaskId;
+  if (filter === "all") return true;
+  if (taskId === filter) return true;
+  const rec = REC_FILTERS.find((f) => f.value === filter);
+  return !!rec && (!!taskId && taskId.startsWith(rec.prefix));
+}
+
+const entries = computed(() => consoleState.entries.filter((e) => matchesFilter(e.taskId)));
 
 function onScroll(): void {
   const el = body.value;

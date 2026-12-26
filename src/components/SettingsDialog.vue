@@ -5,7 +5,7 @@ import { useI18n } from "vue-i18n";
 import { api, isTauri, openExternal, pickFolder } from "@/lib/tauri";
 import { APP_FFMPEG_DOWNLOAD } from "@/lib/appInfo";
 import { useReport } from "@/lib/useReport";
-import { DEFAULT_HOTKEYS } from "@/lib/hotkeys";
+import { DEFAULT_HOTKEYS, type HotkeyAction } from "@/lib/hotkeys";
 import { ffmpeg, ffmpegReady, refreshFfmpeg } from "@/stores/ffmpeg";
 import { ui } from "@/stores/ui";
 import {
@@ -45,9 +45,9 @@ function onLanguageChange(value: string | number): void {
   void updateLanguage(String(value) as LangOption);
 }
 
-// ---- Start / stop shortcuts ----
+// ---- Start / stop / recording shortcuts ----
 
-function onHotkeyChange(action: "start" | "stop", value: string): void {
+function onHotkeyChange(action: HotkeyAction, value: string): void {
   void updateHotkey(action, value);
 }
 
@@ -158,7 +158,7 @@ async function openFfmpegDir(): Promise<void> {
       />
     </div>
 
-    <!-- Start / stop shortcuts -->
+    <!-- Start / stop shortcuts (queue only) -->
     <div class="setting-row">
       <span class="row-icon"><Icon name="play" :size="20" /></span>
       <div class="row-text">
@@ -191,6 +191,41 @@ async function openFfmpegDir(): Promise<void> {
         {{ t("settings.hotkeyReset") }}
       </NButton>
       <HotkeyInput :value="settings.hotkeyStop" @update:value="(v) => onHotkeyChange('stop', v)" />
+    </div>
+
+    <!-- Screen-recording shortcuts (its own pair, independent of the queue) -->
+    <div class="setting-row">
+      <span class="row-icon"><Icon name="monitor" :size="20" /></span>
+      <div class="row-text">
+        <div class="row-label">{{ t("settings.hotkeyRecStart") }}</div>
+        <div class="row-hint">{{ t("settings.hotkeyRecStartHint") }}</div>
+      </div>
+      <NButton
+        v-if="settings.hotkeyRecStart !== DEFAULT_HOTKEYS.recStart"
+        size="small"
+        quaternary
+        @click="onHotkeyChange('recStart', DEFAULT_HOTKEYS.recStart)"
+      >
+        {{ t("settings.hotkeyReset") }}
+      </NButton>
+      <HotkeyInput :value="settings.hotkeyRecStart" @update:value="(v) => onHotkeyChange('recStart', v)" />
+    </div>
+
+    <div class="setting-row">
+      <span class="row-icon danger"><Icon name="monitor" :size="20" /></span>
+      <div class="row-text">
+        <div class="row-label">{{ t("settings.hotkeyRecStop") }}</div>
+        <div class="row-hint">{{ t("settings.hotkeyRecStopHint") }}</div>
+      </div>
+      <NButton
+        v-if="settings.hotkeyRecStop !== DEFAULT_HOTKEYS.recStop"
+        size="small"
+        quaternary
+        @click="onHotkeyChange('recStop', DEFAULT_HOTKEYS.recStop)"
+      >
+        {{ t("settings.hotkeyReset") }}
+      </NButton>
+      <HotkeyInput :value="settings.hotkeyRecStop" @update:value="(v) => onHotkeyChange('recStop', v)" />
     </div>
     <p class="hotkey-note">{{ t("settings.hotkeyNote") }}</p>
 

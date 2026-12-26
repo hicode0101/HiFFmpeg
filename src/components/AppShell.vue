@@ -22,11 +22,19 @@ import {
   type AddResult,
 } from "@/stores/tasks";
 import { handleDrop, openTaskDialog, presetAt, taskDialog } from "@/stores/newTask";
+import {
+  bindRecordingEvents,
+  onRecordingDone,
+  recording,
+  startRecording,
+  stopRecording,
+} from "@/stores/recording";
 import { ui } from "@/stores/ui";
 import TitleBar from "@/components/TitleBar.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import TaskTypeGrid from "@/components/TaskTypeGrid.vue";
 import TaskQueue from "@/components/TaskQueue.vue";
+import RecorderTab from "@/components/RecorderTab.vue";
 import LogConsole from "@/components/LogConsole.vue";
 import StatusBar from "@/components/StatusBar.vue";
 import TypeChooserDialog from "@/components/TypeChooserDialog.vue";
@@ -36,11 +44,11 @@ import AboutDialog from "@/components/AboutDialog.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import Icon from "@/components/Icon.vue";
 
-// The whole window: title / menu / two main tabs (task types, queue) over
-// the console / status bar, plus the drag & drop overlay. Lives inside the
-// app's NMessageProvider.
+// The whole window: title / menu / main tabs (task types, queue, recorders)
+// over the console / status bar, plus the drag & drop overlay. Lives inside
+// the app's NMessageProvider.
 const { t } = useI18n();
-const { batch, ignored, warn } = useReport();
+const { batch, ignored, warn, successText, warnText, error: failText } = useReport();
 
 /** Share of the window height above the console (workspace). */
 const split = ref(0.7);
@@ -72,7 +80,7 @@ function onSplitResize(value: number | string): void {
 // ---- the two pages and the start / stop buttons in the tab bar ----
 
 function onTabChange(value: string | number): void {
-  ui.tab = value === "queue" ? "queue" : "create";
+  ui.tab = value as typeof ui.tab;
 }
 
 /** Tasks not finished yet, shown next to the queue tab. */
@@ -167,6 +175,19 @@ function onShortcut(e: KeyboardEvent): void {
   if (startHit && pendingCount.value > 0) {
     e.preventDefault();
     onStart();
+    return;
+  }
+  // Recording pair: drives the screen recording only (its own key set).
+  const recStopHit = matchesHotkey(e, settings.hotkeyRecStop);
+  const recStartHit = matchesHotkey(e, settings.hotkeyRecStart);
+  if (recStopHit && (!recStartHit || recording.screen)) {
+    e.preventDefault();
+    void stopRecording("screen_record", false);
+    return;
+  }
+  if (recStartHit && !recording.screen) {
+    e.preventDefault();
+    void startRecording("screen_record");
   }
 }
 
@@ -222,8 +243,18 @@ onMounted(async () => {
   window.addEventListener("keydown", onShortcut);
   // The "finished" toast, once the last task of a run ended.
   offIdle = onQueueIdle(batch);
+  // Toasts for recordings that ended outside the queue (green = finalized,
+  // yellow = stopped early, red = failed). The console already has the log.
+  cleanup.push(
+    onRecordingDone((r) => {
+      if (r.tone === "success") successText(r.text);
+      else if (r.tone === "warning") warnText(r.text);
+      else failText(r.text);
+    }),
+  );
   try {
     cleanup.push(await bindTaskEvents());
+    cleanup.push(await bindRecordingEvents());
   } catch {
     // Outside Tauri the event API is unavailable; the UI still renders.
   }
@@ -273,7 +304,7 @@ onUnmounted(() => {
     <TitleBar />
     <MenuBar />
     <main ref="mainEl" class="app-main">
-      <!-- The two main pages; "start all" and the red "stop" stay in reach on both -->
+      <!-- The two main pages; "start all" and the red "stop all" stay in reach on both -->
       <NTabs
         class="main-tabs"
         type="line"
@@ -289,10 +320,12 @@ onUnmounted(() => {
             <span v-if="openCount" class="tab-count">{{ openCount }}</span>
           </span>
         </NTab>
+        <NTab name="recScreen">{{ t("preset.screenRecord.name") }}</NTab>
+        <NTab name="recStream">{{ t("preset.streamRecord.name") }}</NTab>
         <template #suffix>
           <NButton v-if="isRunning" type="error" :title="stopTitle" @click="onStop">
             <template #icon><Icon name="stop" :size="14" /></template>
-            {{ tasks.halting ? t("params.forceStop") : t("params.stop") }}
+            {{ tasks.halting ? t("params.forceStop") : t("params.stopAll") }}
           </NButton>
           <NButton type="primary" :disabled="pendingCount === 0" :title="startTitle" @click="onStart">
             <template #icon><Icon name="play" :size="14" /></template>
@@ -317,6 +350,8 @@ onUnmounted(() => {
               <TaskTypeGrid grouped :drop-target="tasks.dropPresetId" @select="onTypeSelect" />
             </div>
             <TaskQueue v-show="ui.tab === 'queue'" class="page" />
+            <RecorderTab v-show="ui.tab === 'recScreen'" preset-id="screen_record" />
+            <RecorderTab v-show="ui.tab === 'recStream'" preset-id="stream_record" />
           </div>
         </template>
         <template #2>

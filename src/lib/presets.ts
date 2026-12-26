@@ -121,6 +121,11 @@ export interface Preset {
   accepts: Accepts;
   /** Appended to the name when the output keeps the source extension. */
   suffix?: string;
+  /**
+   * Lives on its own recorder tab and starts immediately (never queued).
+   * Excluded from the task-type grid, the type chooser and the queue.
+   */
+  standalone?: boolean;
   fields: PresetField[];
   build: (ctx: BuildContext) => BuildResult;
 }
@@ -882,6 +887,105 @@ const watermark: Preset = {
   },
 };
 
+/** overlay x/y expressions per anchor, with a margin from the frame edge. */
+const IMAGE_WM_POS: Record<string, (m: number) => [string, string]> = {
+  tl: (m) => [`${m}`, `${m}`],
+  tr: (m) => [`main_w-overlay_w-${m}`, `${m}`],
+  bl: (m) => [`${m}`, `main_h-overlay_h-${m}`],
+  br: (m) => [`main_w-overlay_w-${m}`, `main_h-overlay_h-${m}`],
+  center: () => [`(main_w-overlay_w)/2`, `(main_h-overlay_h)/2`],
+};
+
+const imageWatermark: Preset = {
+  id: "image_watermark",
+  category: "visual",
+  icon: "image",
+  nameKey: "preset.imageWatermark.name",
+  descKey: "preset.imageWatermark.desc",
+  input: "files",
+  accepts: "video",
+  suffix: "_logo",
+  fields: [
+    {
+      key: "logo",
+      kind: "file",
+      labelKey: "field.logoImage",
+      hintKey: "field.logoImageHint",
+      default: "",
+      accept: ["png", "webp", "gif", "jpg", "jpeg", "bmp", "tif", "tiff"],
+    },
+    {
+      key: "position",
+      kind: "select",
+      labelKey: "field.position",
+      default: "br",
+      options: [
+        { value: "br", labelKey: "opt.pos.br" },
+        { value: "bl", labelKey: "opt.pos.bl" },
+        { value: "tr", labelKey: "opt.pos.tr" },
+        { value: "tl", labelKey: "opt.pos.tl" },
+        { value: "center", labelKey: "opt.pos.center" },
+        { value: "random", labelKey: "opt.pos.random" },
+      ],
+    },
+    { key: "scale", kind: "number", labelKey: "field.logoScale", hintKey: "field.logoScaleHint", default: 20, min: 1, max: 100 },
+    { key: "opacity", kind: "number", labelKey: "field.opacity", hintKey: "field.logoOpacityHint", default: 100, min: 5, max: 100 },
+    { key: "margin", kind: "number", labelKey: "field.margin", default: 16, min: 0 },
+    { key: "crf", kind: "number", labelKey: "field.crf", default: 23, min: 0, max: 51, advanced: true },
+  ],
+  build({ values, task, outDir, overwrite }) {
+    const logo = str(values.logo, "").trim();
+    if (!logo) throw new PresetError("error.logoRequired");
+    let anchor = str(values.position, "br");
+    if (anchor === "random") {
+      const anchors = Object.keys(IMAGE_WM_POS);
+      anchor = anchors[Math.floor(Math.random() * anchors.length)] ?? "br";
+    }
+    const margin = Math.max(0, int(values.margin, 16));
+    const [x, y] = (IMAGE_WM_POS[anchor] ?? IMAGE_WM_POS.br)(margin);
+    const opacity = Math.min(100, Math.max(5, int(values.opacity, 100)));
+    // Scale to a percentage of the video's own width (even px). The width is
+    // known from the ffprobe done when the file was staged; without it the
+    // logo keeps its original size.
+    const videoWidth = task.media?.video?.width ?? 0;
+    const scale = Math.min(100, Math.max(1, int(values.scale, 20)));
+    const targetW = videoWidth > 0 ? Math.max(2, Math.trunc(((videoWidth * scale) / 100 / 2)) * 2) : 0;
+    // The image keeps its own transparency; opacity just multiplies the alpha.
+    const chain: string[] = [];
+    if (opacity < 100) chain.push("format=rgba", `colorchannelmixer=aa=${(opacity / 100).toFixed(2)}`);
+    if (targetW > 0) chain.push(`scale=${targetW}:-2`);
+    const filter = chain.length
+      ? `[1:v]${chain.join(",")}[wm];[0:v][wm]overlay=x=${x}:y=${y}[v]`
+      : `[0:v][1:v]overlay=x=${x}:y=${y}[v]`;
+    const ext = task.ext || "mp4";
+    const output = outputFor(task, outDir, ext, "_logo");
+    const args = [
+      overwriteFlag(overwrite),
+      "-i",
+      task.path,
+      "-i",
+      logo,
+      "-filter_complex",
+      filter,
+      "-map",
+      "[v]",
+      "-map",
+      "0:a?",
+      "-c:v",
+      "libx264",
+      "-crf",
+      String(int(values.crf, 23)),
+      "-preset",
+      "medium",
+      "-c:a",
+      "copy",
+      ...faststartIf(values, ext),
+      output,
+    ];
+    return { args, output };
+  },
+};
+
 const gif: Preset = {
   id: "gif",
   category: "visual",
@@ -1052,6 +1156,8 @@ const screenRecord: Preset = {
   descKey: "preset.screenRecord.desc",
   input: "none",
   accepts: "media",
+  // Its own tab with an immediate start; a graceful stop finishes the file.
+  standalone: true,
   fields: [
     { key: "output", kind: "file", labelKey: "field.outputFile", default: "", save: true, accept: ["mp4", "mkv", "mov"] },
     { key: "region", kind: "switch", labelKey: "field.captureRegion", default: false },
@@ -1114,6 +1220,8 @@ const streamRecord: Preset = {
   descKey: "preset.streamRecord.desc",
   input: "url",
   accepts: "media",
+  // Its own tab with an immediate start; a graceful stop finishes the file.
+  standalone: true,
   fields: [
     { key: "url", kind: "text", labelKey: "field.streamUrl", default: "", wide: true, placeholder: "rtsp:// / rtmp:// / https://…/playlist.m3u8" },
     { key: "format", kind: "select", labelKey: "field.outputFormat", default: "mp4", options: raw(["mp4", "ts", "flv", "mkv"]) },
@@ -1214,6 +1322,7 @@ export const PRESETS: Preset[] = [
   extractAudio,
   removeAudio,
   watermark,
+  imageWatermark,
   gif,
   frames,
   imagesToVideo,

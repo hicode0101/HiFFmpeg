@@ -10,6 +10,9 @@ export interface AppConfig {
   /** Canonical accelerator of the start / stop shortcut (lib/hotkeys.ts); "" = none. */
   hotkeyStart: string;
   hotkeyStop: string;
+  /** Queue start / stop drive the task list; the record pair drives the screen recording. */
+  hotkeyRecStart: string;
+  hotkeyRecStop: string;
   /** Tasks that may run at the same time, stored as text ("1"…"16") like every other field. */
   maxConcurrent: string;
 }
@@ -69,6 +72,8 @@ export interface DoneEvent {
   id: string;
   code: number | null;
   stopped: boolean;
+  /** Hard-killed instead of ending through a graceful `q` (output may be truncated). */
+  killed: boolean;
 }
 
 export interface DragDropPayload {

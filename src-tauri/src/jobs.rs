@@ -63,6 +63,9 @@ pub struct DoneEvent {
     pub id: String,
     pub code: Option<i32>,
     pub stopped: bool,
+    /// The process was hard-killed instead of ending through a graceful `q`,
+    /// so what it left behind may be truncated.
+    pub killed: bool,
 }
 
 struct JobHandle {
@@ -70,6 +73,9 @@ struct JobHandle {
     stdin: Mutex<Option<ChildStdin>>,
     /// Set by `stop_task` so the exit is reported as a stop, not a failure.
     stopped: AtomicBool,
+    /// Set alongside `stopped` when the process was killed instead of being
+    /// asked to quit (`force`, or a `q` that could not be delivered).
+    killed: AtomicBool,
 }
 
 /// All ffmpeg processes started by this app, keyed by task id.
@@ -125,6 +131,7 @@ pub fn start_task(
         child: Mutex::new(child),
         stdin: Mutex::new(stdin),
         stopped: AtomicBool::new(false),
+        killed: AtomicBool::new(false),
     });
     registry.jobs.lock().unwrap().insert(task.id.clone(), handle.clone());
 
@@ -158,6 +165,7 @@ pub fn stop_task(registry: State<'_, Arc<JobRegistry>>, id: String, force: bool)
     };
     handle.stopped.store(true, Ordering::SeqCst);
     if force {
+        handle.killed.store(true, Ordering::SeqCst);
         if let Ok(mut child) = handle.child.lock() {
             let _ = child.kill();
         }
@@ -172,6 +180,7 @@ pub fn stop_task(registry: State<'_, Arc<JobRegistry>>, id: String, force: bool)
     if !delivered {
         // Nothing on the other end of the pipe: the process is already gone
         // or stuck before it could react; do not wait for it.
+        handle.killed.store(true, Ordering::SeqCst);
         if let Ok(mut child) = handle.child.lock() {
             let _ = child.kill();
         }
@@ -198,6 +207,7 @@ fn supervise(app: AppHandle, registry: Arc<JobRegistry>, id: String, handle: Arc
             id,
             code,
             stopped: handle.stopped.load(Ordering::SeqCst),
+            killed: handle.killed.load(Ordering::SeqCst),
         },
     );
 }

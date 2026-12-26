@@ -8,7 +8,7 @@
  * `package.json`, and the frontend reads it back via `api.appVersion()`.
  * The FFmpeg version shown in the UI is read live from the binary in use.
  */
-export const APP_HOMEPAGE = "https://github.com/hicode0101";
+export const APP_HOMEPAGE = "https://github.com/hicode0101/HiTools";
 export const APP_AUTHOR = "hicode0101";
 
 /** Official FFmpeg documentation (the options used by the presets). */

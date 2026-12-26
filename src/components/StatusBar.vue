@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, isTauri } from "@/lib/tauri";
 import { ffmpeg, ffmpegChecked, ffmpegReady, shortFfmpegVersion } from "@/stores/ffmpeg";
+import { recording } from "@/stores/recording";
 import { ui } from "@/stores/ui";
 import { isRunning, isStopping, runningCount, runningTasks, taskName } from "@/stores/tasks";
 import Icon from "./Icon.vue";
@@ -18,11 +19,16 @@ onMounted(async () => {
   }
 });
 
+/** The recording on air ("" = none); screen wins if both run. */
+const recName = computed(() =>
+  recording.screen ? t("preset.screenRecord.name") : recording.stream ? t("preset.streamRecord.name") : "",
+);
+
 /** off = n/a or still detecting, success = ready, accent = running, warning = stopping, danger = no ffmpeg. */
 const tone = computed(() => {
   if (!isTauri() || !ffmpegChecked.value) return "off";
   if (!ffmpegReady.value) return "danger";
-  if (isRunning.value) return isStopping.value ? "warning" : "accent";
+  if (isRunning.value || recName.value) return isStopping.value && isRunning.value ? "warning" : "accent";
   return "success";
 });
 
@@ -37,6 +43,7 @@ const statusText = computed(() => {
       ? t("status.runningMany", { count: runningCount.value })
       : t("status.running", { task: taskName(runningTasks.value[0]?.id ?? null) });
   }
+  if (recName.value) return t("status.recording", { task: recName.value });
   return t("status.ready");
 });
 
@@ -83,8 +90,6 @@ const chipTitle = computed(() =>
         <span>{{ ffmpegReady ? `FFmpeg ${versionShort}` : t("status.ffmpegMissing") }}</span>
         <span v-if="ffmpegReady" class="chip-source">{{ sourceLabel }}</span>
       </button>
-      <span class="divider"></span>
-      <span class="item">Tauri 2 · Vue 3 · Naive UI</span>
       <span v-if="version" class="divider"></span>
       <span v-if="version" class="item">v{{ version }}</span>
     </div>

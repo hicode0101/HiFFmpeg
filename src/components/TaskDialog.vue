@@ -89,7 +89,11 @@ const preview = computed<{ text: string; error: boolean }>(() => {
   }
 });
 
-const canConfirm = computed(() => !takesFiles.value || taskDialog.inputs.length > 0);
+// Confirm waits for every staged file's ffprobe: the task's value snapshot
+// (and previews like the image watermark scale) builds on the media facts.
+const canConfirm = computed(
+  () => !takesFiles.value || (taskDialog.inputs.length > 0 && taskDialog.inputs.every((i) => !i.probing)),
+);
 
 const confirmLabel = computed(() => {
   if (editing.value) return t("taskDialog.save");

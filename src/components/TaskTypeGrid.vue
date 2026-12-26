@@ -24,14 +24,17 @@ interface Section {
   presets: Preset[];
 }
 
+// Standalone presets (the recorders) have their own tabs and are never offered here.
+const gridPresets = computed(() => PRESETS.filter((preset) => !preset.standalone));
+
 const sections = computed<Section[]>(() =>
   props.grouped
     ? PRESET_CATEGORIES.map((category) => ({
         id: category.id,
         nameKey: category.nameKey,
-        presets: PRESETS.filter((preset) => preset.category === category.id),
-      }))
-    : [{ id: "all", nameKey: "", presets: PRESETS }],
+        presets: gridPresets.value.filter((preset) => preset.category === category.id),
+      })).filter((section) => section.presets.length > 0)
+    : [{ id: "all", nameKey: "", presets: gridPresets.value }],
 );
 </script>
 

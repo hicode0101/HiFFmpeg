@@ -23,9 +23,12 @@ export const settings = reactive({
   theme: "light" as ThemeOption,
   /** Folder holding ffmpeg/ffprobe; "" = auto detect (FFmpegBin, then PATH). */
   ffmpegDir: "",
-  /** Shortcuts for the start / stop buttons (lib/hotkeys.ts); "" = none. */
+  /** Shortcuts for the queue start / stop buttons (lib/hotkeys.ts); "" = none. */
   hotkeyStart: DEFAULT_HOTKEYS.start,
   hotkeyStop: DEFAULT_HOTKEYS.stop,
+  /** Shortcuts to start / stop the screen recording; "" = none. */
+  hotkeyRecStart: DEFAULT_HOTKEYS.recStart,
+  hotkeyRecStop: DEFAULT_HOTKEYS.recStop,
   /** How many tasks run at the same time; 1 = one after another in list order. */
   maxConcurrent: 1,
 });
@@ -55,6 +58,8 @@ export async function loadSettings(): Promise<void> {
     // (hand-edited config) is dropped the same way.
     settings.hotkeyStart = normalizeHotkey(cfg.hotkeyStart);
     settings.hotkeyStop = normalizeHotkey(cfg.hotkeyStop);
+    settings.hotkeyRecStart = normalizeHotkey(cfg.hotkeyRecStart);
+    settings.hotkeyRecStop = normalizeHotkey(cfg.hotkeyRecStop);
     settings.maxConcurrent = normalizeConcurrency(cfg.maxConcurrent);
   } catch {
     // Running outside Tauri (e.g. plain browser) — keep defaults.
@@ -70,6 +75,8 @@ async function persistSettings(): Promise<void> {
       ffmpegDir: settings.ffmpegDir,
       hotkeyStart: settings.hotkeyStart,
       hotkeyStop: settings.hotkeyStop,
+      hotkeyRecStart: settings.hotkeyRecStart,
+      hotkeyRecStop: settings.hotkeyRecStop,
       maxConcurrent: String(settings.maxConcurrent),
     });
   } catch {
@@ -99,9 +106,16 @@ export async function updateFfmpegDir(dir: string): Promise<void> {
   await refreshFfmpeg();
 }
 
-/** Bind the start / stop shortcut; "" clears it. */
+/** Bind a shortcut; "" clears it. */
 export async function updateHotkey(action: HotkeyAction, value: string): Promise<void> {
-  const field = action === "start" ? "hotkeyStart" : "hotkeyStop";
+  const field =
+    action === "start"
+      ? "hotkeyStart"
+      : action === "stop"
+        ? "hotkeyStop"
+        : action === "recStart"
+          ? "hotkeyRecStart"
+          : "hotkeyRecStop";
   const next = normalizeHotkey(value);
   if (settings[field] === next) return;
   settings[field] = next;

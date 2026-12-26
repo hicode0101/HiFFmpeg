@@ -44,9 +44,19 @@ export function useReport() {
     message.error(t(key, params ?? {}));
   }
 
+  /** A success whose message is already worded (e.g. a finished recording). */
+  function successText(text: string): void {
+    message.success(text);
+  }
+
   /** A failure whose message is already worded (e.g. a parameter error). */
   function error(text: string): void {
     message.error(text);
+  }
+
+  /** A warning whose message is already worded. */
+  function warnText(text: string): void {
+    message.warning(text);
   }
 
   /** A warning the user should notice (e.g. browser mode). */
@@ -54,5 +64,5 @@ export function useReport() {
     message.warning(t(key, params ?? {}));
   }
 
-  return { added, ignored, batch, ok, fail, error, warn };
+  return { added, ignored, batch, ok, fail, successText, error, warnText, warn };
 }

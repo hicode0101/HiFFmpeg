@@ -29,7 +29,7 @@
   },
   "about": {
     "title": "About",
-    "desc": "A FFmpeg GUI built with Tauri 2, Vue 3 and Naive UI: add or drop files, pick a scenario and its parameters, convert in one click and watch the FFmpeg log live.",
+    "desc": "An FFmpeg GUI tool: multiple tasks, one-click conversion, and a live FFmpeg log.",
     "homepage": "Website: ",
     "author": "Author: ",
     "ffmpeg": "FFmpeg: "
@@ -59,9 +59,13 @@
     "redetectFailed": "FFmpeg is still not found",
     "ffmpegDownload": "Get FFmpeg",
     "hotkeyStart": "Start shortcut",
-    "hotkeyStartHint": "Start every queued task",
+    "hotkeyStartHint": "Queue only: start every queued task",
     "hotkeyStop": "Stop shortcut",
-    "hotkeyStopHint": "Stop all running tasks; never force-kills",
+    "hotkeyStopHint": "Queue only: stop all running tasks; never force-kills",
+    "hotkeyRecStart": "Recording start shortcut",
+    "hotkeyRecStartHint": "Start a screen recording",
+    "hotkeyRecStop": "Recording stop shortcut",
+    "hotkeyRecStopHint": "Stop the screen recording; never force-kills",
     "hotkeyNote": "Click a box, then press the keys: Ctrl, Alt or Win (Cmd on macOS) plus a key, or Esc or F1–F24 alone; press Backspace while recording to clear",
     "hotkeyCaptureHint": "Click, then press the keys",
     "hotkeyCapture": "Press the shortcut…",
@@ -77,10 +81,17 @@
     "running": "Running: {task}",
     "runningMany": "Running: {count} tasks",
     "stopping": "Stopping…",
+    "recording": "Recording: {task}",
     "ffmpegMissing": "FFmpeg not found",
     "ffmpegChecking": "Detecting FFmpeg…",
     "browserMode": "Browser preview (no FFmpeg)",
     "sourceCustom": "custom folder"
+  },
+  "rec": {
+    "live": "Recording",
+    "startBtn": "Start recording",
+    "stopBtn": "Stop recording",
+    "stopHint": "Stops gracefully: FFmpeg finalizes the file on its own"
   },
   "category": {
     "convert": "Convert",
@@ -123,6 +134,10 @@
     "watermark": {
       "name": "Text watermark",
       "desc": "Overlay a text watermark with drawtext: position, size, color and opacity are configurable. The video is re-encoded."
+    },
+    "imageWatermark": {
+      "name": "Image watermark",
+      "desc": "Overlay a picture watermark (logo) on videos: PNG, WebP, GIF, BMP and TIFF are supported with their transparency preserved. Size, opacity and position are configurable. The video is re-encoded."
     },
     "gif": {
       "name": "Make a GIF",
@@ -203,6 +218,10 @@
     "margin": "Margin",
     "textBox": "Text box",
     "fontFile": "Font file",
+    "logoImage": "Watermark image",
+    "logoScale": "Watermark size",
+    "logoScaleHint": "Scales the image to a percentage of the video's own width (from the detected resolution)",
+    "logoOpacityHint": "5–100; the image's own transparency is always preserved",
     "fontFileHint": "Optional; empty uses the system default font",
     "gifFps": "Frame rate",
     "gifWidth": "Width (px)",
@@ -317,6 +336,7 @@
     "patternRequired": "Enter the image file pattern",
     "startBeyondEnd": "The start time is past the end of the video ({duration})",
     "textRequired": "Enter the watermark text",
+    "logoRequired": "Choose the watermark image",
     "urlRequired": "Enter the stream URL"
   },
   "log": {
@@ -394,6 +414,7 @@
     "outputTitle": "Output",
     "overwrite": "Overwrite existing output files",
     "overwriteHint": "When off, existing files are skipped with a notice",
+    "stopAll": "Stop all",
     "stop": "Stop"
   },
   "console": {

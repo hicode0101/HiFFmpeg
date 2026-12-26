@@ -29,7 +29,7 @@
   },
   "about": {
     "title": "关于",
-    "desc": "基于 Tauri 2 + Vue 3 + Naive UI 的 FFmpeg 图形界面工具：添加或拖入文件、选择场景与参数、一键转换，并实时查看 FFmpeg 日志。",
+    "desc": "FFmpeg图形界面工具，多任务、一键转换、实时查看FFmpeg日志。",
     "homepage": "官网：",
     "author": "作者：",
     "ffmpeg": "FFmpeg："
@@ -59,9 +59,13 @@
     "redetectFailed": "仍未检测到 FFmpeg",
     "ffmpegDownload": "获取 FFmpeg",
     "hotkeyStart": "开始快捷键",
-    "hotkeyStartHint": "开始队列中的全部待执行任务",
+    "hotkeyStartHint": "仅任务队列：开始全部待执行任务",
     "hotkeyStop": "停止快捷键",
-    "hotkeyStopHint": "停止全部正在执行的任务；不会强制结束",
+    "hotkeyStopHint": "仅任务队列：停止全部正在执行的任务；不会强制结束",
+    "hotkeyRecStart": "录制开始快捷键",
+    "hotkeyRecStartHint": "开始屏幕录制",
+    "hotkeyRecStop": "录制停止快捷键",
+    "hotkeyRecStopHint": "停止屏幕录制；不会强制结束",
     "hotkeyNote": "点击输入框后按下组合键：需包含 Ctrl、Alt 或 Win（macOS 为 Cmd），或单独使用 Esc、F1–F24；录入时按 Backspace 清除",
     "hotkeyCaptureHint": "点击后按下组合键",
     "hotkeyCapture": "请按下快捷键…",
@@ -77,10 +81,17 @@
     "running": "运行中：{task}",
     "runningMany": "运行中：{count} 个任务",
     "stopping": "正在停止…",
+    "recording": "录制中：{task}",
     "ffmpegMissing": "未找到 FFmpeg",
     "ffmpegChecking": "正在检测 FFmpeg…",
     "browserMode": "浏览器预览（无 FFmpeg）",
     "sourceCustom": "自定义目录"
+  },
+  "rec": {
+    "live": "录制中",
+    "startBtn": "开始录制",
+    "stopBtn": "停止录制",
+    "stopHint": "优雅停止：等待 FFmpeg 写完文件后自动完成"
   },
   "category": {
     "convert": "转换",
@@ -123,6 +134,10 @@
     "watermark": {
       "name": "文字水印",
       "desc": "用 drawtext 在画面上叠加文字水印，可设置位置、字号、颜色、透明度；视频重新编码。"
+    },
+    "imageWatermark": {
+      "name": "图片水印",
+      "desc": "在视频上叠加图片水印（Logo）：支持 PNG、WebP、GIF、BMP、TIFF 等格式并保留透明通道，可设置大小、不透明度、位置；视频重新编码。"
     },
     "gif": {
       "name": "转 GIF",
@@ -203,6 +218,10 @@
     "margin": "边距",
     "textBox": "文字背景框",
     "fontFile": "字体文件",
+    "logoImage": "水印图片",
+    "logoScale": "水印大小",
+    "logoScaleHint": "按视频宽度的百分比缩放水印图片（取自已探测的视频分辨率）",
+    "logoOpacityHint": "5–100；透明图片自身的透明通道始终保留",
     "fontFileHint": "可选；留空使用系统默认字体",
     "gifFps": "帧率",
     "gifWidth": "宽度（像素）",
@@ -317,6 +336,7 @@
     "patternRequired": "请填写图片文件名模式",
     "startBeyondEnd": "开始时间已超出视频时长（{duration}）",
     "textRequired": "请输入水印文字",
+    "logoRequired": "请选择水印图片",
     "urlRequired": "请输入流地址"
   },
   "log": {
@@ -394,6 +414,7 @@
     "outputTitle": "输出",
     "overwrite": "覆盖已存在的输出文件",
     "overwriteHint": "关闭时遇到同名文件会跳过并提示",
+    "stopAll": "停止全部",
     "stop": "停止"
   },
   "console": {

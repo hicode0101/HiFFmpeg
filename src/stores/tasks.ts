@@ -39,6 +39,7 @@ import {
 import { formatClock, formatDuration, formatSize } from "@/lib/time";
 import { pushLog } from "./console";
 import { ffmpegReady } from "./ffmpeg";
+import { ownsRecordingId, recordingLabel } from "./recording";
 import { settings } from "./settings";
 
 export type TaskStatus = "pending" | "running" | "done" | "failed" | "stopped";
@@ -162,7 +163,9 @@ export function inputMeta(input: TaskInput): string {
 export function taskName(id: string | null): string {
   if (!id) return "";
   const task = tasks.list.find((x) => x.id === id);
-  return task ? inputName(task) : id;
+  if (task) return inputName(task);
+  // Recording sessions run outside the queue; name them, don't print raw ids.
+  return recordingLabel(id) || id;
 }
 
 // ---------- inputs ----------
@@ -606,6 +609,8 @@ function onLog(event: LogEvent): void {
 }
 
 function onDone(event: DoneEvent): void {
+  // Recording sessions (`rec_*` ids) are handled by the recording store.
+  if (ownsRecordingId(event.id)) return;
   const task = tasks.list.find((x) => x.id === event.id);
   if (task) {
     task.endedAt = Date.now();

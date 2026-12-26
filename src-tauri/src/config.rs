@@ -15,9 +15,14 @@ pub struct AppConfig {
     /// Folder holding ffmpeg/ffprobe; empty = auto detect (FFmpegBin, then PATH).
     pub ffmpeg_dir: String,
     /// Keyboard shortcut for "start" as a canonical accelerator (e.g. "Ctrl+Enter"); empty = none.
+    /// Queue-only: starts the tasks waiting in the task list.
     pub hotkey_start: String,
-    /// Keyboard shortcut for "stop"; same format as `hotkey_start`.
+    /// Keyboard shortcut for "stop"; same format as `hotkey_start`. Queue-only as well.
     pub hotkey_stop: String,
+    /// Keyboard shortcut to start a screen recording; same format as `hotkey_start`.
+    pub hotkey_record_start: String,
+    /// Keyboard shortcut to stop the running screen recording; same format as `hotkey_start`.
+    pub hotkey_record_stop: String,
     /// How many tasks may run at the same time, "1".."16" (validated by the frontend).
     pub max_concurrent: String,
 }
@@ -31,6 +36,8 @@ impl Default for AppConfig {
             // Same values as `DEFAULT_HOTKEYS` in src/lib/hotkeys.ts.
             hotkey_start: "Ctrl+Enter".into(),
             hotkey_stop: "Ctrl+Q".into(),
+            hotkey_record_start: "Ctrl+Alt+R".into(),
+            hotkey_record_stop: "Ctrl+Alt+S".into(),
             // Same default as `settings.maxConcurrent` in src/stores/settings.ts.
             max_concurrent: "1".into(),
         }
@@ -80,6 +87,8 @@ mod tests {
         assert_eq!(cfg.ffmpeg_dir, "D:\\tools");
         assert_eq!(cfg.hotkey_start, "Ctrl+Enter");
         assert_eq!(cfg.hotkey_stop, "Ctrl+Q");
+        assert_eq!(cfg.hotkey_record_start, "Ctrl+Alt+R");
+        assert_eq!(cfg.hotkey_record_stop, "Ctrl+Alt+S");
         assert_eq!(cfg.max_concurrent, "1");
     }
 
@@ -89,6 +98,8 @@ mod tests {
         let raw = serde_json::to_string(&cfg).unwrap();
         assert!(raw.contains(r#""hotkeyStart":"Ctrl+Enter""#));
         assert!(raw.contains(r#""hotkeyStop":"Ctrl+Q""#));
+        assert!(raw.contains(r#""hotkeyRecordStart":"Ctrl+Alt+R""#));
+        assert!(raw.contains(r#""hotkeyRecordStop":"Ctrl+Alt+S""#));
         assert!(raw.contains(r#""maxConcurrent":"1""#));
         let back: AppConfig = serde_json::from_str(&raw).unwrap();
         assert_eq!(back.hotkey_stop, cfg.hotkey_stop);

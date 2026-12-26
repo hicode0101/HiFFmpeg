@@ -20,12 +20,21 @@ export interface ParsedHotkey {
 
 type ModifierState = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
 
-export type HotkeyAction = "start" | "stop";
+/**
+ * Which action a shortcut triggers. `start` / `stop` are queue-only (they
+ * act on the tasks in the task list); `recStart` / `recStop` drive the
+ * screen recording on its own tab.
+ */
+export type HotkeyAction = "start" | "stop" | "recStart" | "recStop";
 
 /** The app-wide defaults; mirrored by `AppConfig::default()` in config.rs. */
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   start: "Ctrl+Enter",
   stop: "Ctrl+Q",
+  // "Ctrl+Shift+R" is reserved by the webview (hard reload), so the R/S
+  // mnemonic rides on Alt instead.
+  recStart: "Ctrl+Alt+R",
+  recStop: "Ctrl+Alt+S",
 };
 
 /** `code` of the keys that only modify: a capture keeps waiting for the main key. */
