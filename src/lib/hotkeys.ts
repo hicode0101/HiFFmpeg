@@ -252,3 +252,19 @@ export function hotkeyFromEvent(e: ModifierState): string {
 export function matchesHotkey(e: ModifierState, value: string): boolean {
   return value !== "" && hotkeyFromEvent(e) === value;
 }
+
+/**
+ * The same accelerator in the spelling the global-shortcut plugin parses
+ * (the global-hotkey crate): modifiers + one key, case-insensitive, where
+ * only "Meta" → "Super" and "PrtScn" → "PrintScreen" differ from ours.
+ * "" when there is nothing to register: shortcuts without Ctrl / Alt /
+ * Meta (Esc, F-keys) stay window-local on purpose — binding them
+ * system-wide would hijack keys other applications own.
+ */
+export function toGlobalAccelerator(value: string): string {
+  const parsed = parseHotkey(value);
+  if (!parsed || !(parsed.ctrl || parsed.alt || parsed.meta)) return "";
+  const modifiers = modifierList(parsed).map((m) => (m === "Meta" ? "Super" : m));
+  const key = parsed.key === "PrtScn" ? "PrintScreen" : parsed.key;
+  return [...modifiers, key].join("+");
+}

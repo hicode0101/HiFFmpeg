@@ -277,6 +277,78 @@ pub fn default_output_dir(app: AppHandle) -> Result<String, String> {
     Ok(dir.to_string_lossy().into_owned())
 }
 
+/// The icon set through WM_SETICON, so a state change frees the previous one.
+/// Stored as the raw handle value; "default" clears the slots back to the
+/// exe's own icon, so the handle becomes irrelevant.
+#[cfg(windows)]
+static TASKBAR_ICON: std::sync::Mutex<Option<isize>> = std::sync::Mutex::new(None);
+
+/// Taskbar icon variants (64px PNGs from scripts/gen-icon.mjs) applied
+/// through WM_SETICON; "default" puts the blue app icon back.
+#[cfg(windows)]
+const TASKBAR_ICONS: &[(&str, &[u8])] = &[
+    ("default", include_bytes!("../../icons/icon-default.png")),
+    ("recording", include_bytes!("../../icons/icon-recording.png")),
+    ("error", include_bytes!("../../icons/icon-error.png")),
+];
+
+/// Swap the window's big and small icons — the big one is what the Windows
+/// taskbar displays — so a running recording is visible at a glance.
+/// "default" restores the blue app icon (clearing the slots would only show
+/// a generic icon: Tauri never registers a class icon). Tauri's own
+/// `set_icon` fills only the small slot, hence the raw messages.
+#[tauri::command]
+pub fn set_taskbar_icon(app: AppHandle, state: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateIconFromResourceEx, DestroyIcon, SendMessageW, HICON, ICON_BIG, ICON_SMALL,
+            LR_DEFAULTCOLOR, LR_DEFAULTSIZE, WM_SETICON,
+        };
+        use tauri::Manager;
+
+        let bytes = TASKBAR_ICONS
+            .iter()
+            .find(|(name, _)| *name == state)
+            .map(|(_, bytes)| *bytes)
+            .ok_or_else(|| format!("unknown taskbar icon state: {state}"))?;
+        let hwnd = app
+            .get_webview_window("main")
+            .ok_or("main window not found")?
+            .hwnd()
+            .map_err(|e| e.to_string())?;
+        // LR_DEFAULTSIZE sizes the HICON for the taskbar from the 64px image.
+        let icon = unsafe {
+            CreateIconFromResourceEx(bytes, true, 0x0003_0000, 0, 0, LR_DEFAULTCOLOR | LR_DEFAULTSIZE)
+        }
+        .map_err(|e| e.to_string())?;
+
+        // Both slots: the taskbar reads the big one, small surfaces (alt-tab)
+        // the small one.
+        let lparam = LPARAM(icon.0 as isize);
+        unsafe {
+            SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(lparam));
+            SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(lparam));
+        }
+
+        // WM_SETICON is synchronous: the window no longer references the
+        // previous icon, so it can be released now.
+        if let Ok(mut current) = TASKBAR_ICON.lock() {
+            if let Some(old) = current.take() {
+                unsafe { let _ = DestroyIcon(HICON(old as *mut _)); }
+            }
+            *current = Some(icon.0 as isize);
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, state);
+        Err("taskbar icon is only supported on Windows".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

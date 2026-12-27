@@ -1,12 +1,16 @@
 // Generate the app source icon (1024x1024 PNG) without any image dependency:
 // a Fluent-blue rounded square with a white play triangle and two audio bars.
 // Feed it to `npx tauri icon` to produce the full platform icon set.
+// Also writes 64px taskbar icon variants — default (blue), recording (green),
+// error (red) — that the Rust side embeds with include_bytes! and applies
+// through WM_SETICON via CreateIconFromResourceEx.
 import { deflateSync } from "node:zlib";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SIZE = 1024;
+const TASKBAR_SIZE = 64;
 const SS = 3; // supersampling factor per axis
 
 function clamp01(v) {
@@ -43,13 +47,14 @@ function triangleCoverage(x, y, a, b, c) {
   return clamp01(0.5 + dist / 1.6);
 }
 
-// Background gradient: top (0,120,212) -> bottom (0,88,163)
-function bgColor(t) {
-  return [
-    Math.round(lerp(0, 0, t)),
-    Math.round(lerp(120, 88, t)),
-    Math.round(lerp(212, 163, t)),
-  ];
+// Background gradient, parametrized by its top / bottom color.
+function bgColor(top, bottom) {
+  return (t) =>
+    [
+      Math.round(lerp(top[0], bottom[0], t)),
+      Math.round(lerp(top[1], bottom[1], t)),
+      Math.round(lerp(top[2], bottom[2], t)),
+    ];
 }
 
 const WHITE = [255, 255, 255];
@@ -66,21 +71,23 @@ const BARS = [
   { x0: 804, y0: 332, x1: 864, y1: 692 }, // tall bar
 ];
 
-function pixel(px, py) {
-  // 3x3 supersample
+function pixel(px, py, size, background) {
+  // 3x3 supersample; geometry is defined in the 1024 space, so sample
+  // points are scaled into it first (glyph edges stay smooth at any size).
   let r = 0;
   let g = 0;
   let b = 0;
   let a = 0;
   for (let sy = 0; sy < SS; sy++) {
     for (let sx = 0; sx < SS; sx++) {
-      const x = px + (sx + 0.5) / SS;
-      const y = py + (sy + 0.5) / SS;
+      const scale = SIZE / size;
+      const x = (px + (sx + 0.5) / SS) * scale;
+      const y = (py + (sy + 0.5) / SS) * scale;
 
       const bg = roundedRectCoverage(x, y, 0, 0, SIZE, SIZE, 176);
       let color = [0, 0, 0];
       if (bg > 0) {
-        color = bgColor(clamp01((y / SIZE - 0.12) / 0.76));
+        color = background(clamp01((y / SIZE - 0.12) / 0.76));
         let glyph = triangleCoverage(x, y, ...TRIANGLE);
         for (const bar of BARS) {
           glyph = Math.max(
@@ -121,38 +128,68 @@ function chunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crcBuf]);
 }
 
-const raw = Buffer.alloc(SIZE * (SIZE * 4 + 1));
-let off = 0;
-for (let y = 0; y < SIZE; y++) {
-  raw[off++] = 0; // filter: none
-  for (let x = 0; x < SIZE; x++) {
-    const [pr, pg, pb, pa] = pixel(x, y);
-    raw[off++] = pr;
-    raw[off++] = pg;
-    raw[off++] = pb;
-    raw[off++] = pa;
+function encodePng(size, background) {
+  const raw = Buffer.alloc(size * (size * 4 + 1));
+  let off = 0;
+  for (let y = 0; y < size; y++) {
+    raw[off++] = 0; // filter: none
+    for (let x = 0; x < size; x++) {
+      const [pr, pg, pb, pa] = pixel(x, y, size, background);
+      raw[off++] = pr;
+      raw[off++] = pg;
+      raw[off++] = pb;
+      raw[off++] = pa;
+    }
   }
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // color type: RGBA
+  ihdr[10] = 0; // compression
+  ihdr[11] = 0; // filter
+  ihdr[12] = 0; // interlace
+
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw, { level: 9 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
-
-const ihdr = Buffer.alloc(13);
-ihdr.writeUInt32BE(SIZE, 0);
-ihdr.writeUInt32BE(SIZE, 4);
-ihdr[8] = 8; // bit depth
-ihdr[9] = 6; // color type: RGBA
-ihdr[10] = 0; // compression
-ihdr[11] = 0; // filter
-ihdr[12] = 0; // interlace
-
-const png = Buffer.concat([
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  chunk("IHDR", ihdr),
-  chunk("IDAT", deflateSync(raw, { level: 9 })),
-  chunk("IEND", Buffer.alloc(0)),
-]);
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const outDir = join(root, "scripts");
+const iconsDir = join(root, "src-tauri", "icons");
 mkdirSync(outDir, { recursive: true });
-const out = join(outDir, "icon.png");
-writeFileSync(out, png);
-console.log(`[gen-icon] wrote ${out} (${SIZE}x${SIZE})`);
+mkdirSync(iconsDir, { recursive: true });
+
+// Fluent accent palette per state: normal blue, recording green, error red.
+const VARIANTS = [
+  { file: join(outDir, "icon.png"), size: SIZE, top: [0, 120, 212], bottom: [0, 88, 163] },
+  {
+    file: join(iconsDir, "icon-default.png"),
+    size: TASKBAR_SIZE,
+    top: [0, 120, 212],
+    bottom: [0, 88, 163],
+  },
+  {
+    file: join(iconsDir, "icon-recording.png"),
+    size: TASKBAR_SIZE,
+    top: [15, 123, 15],
+    bottom: [11, 94, 11],
+  },
+  {
+    file: join(iconsDir, "icon-error.png"),
+    size: TASKBAR_SIZE,
+    top: [196, 43, 28],
+    bottom: [157, 32, 21],
+  },
+];
+
+for (const variant of VARIANTS) {
+  const png = encodePng(variant.size, bgColor(variant.top, variant.bottom));
+  writeFileSync(variant.file, png);
+  console.log(`[gen-icon] wrote ${variant.file} (${variant.size}x${variant.size})`);
+}

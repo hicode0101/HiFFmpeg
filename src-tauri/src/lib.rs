@@ -26,6 +26,9 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // System-wide hotkeys; the shortcuts themselves are registered from
+        // the frontend (stores/settings.ts) so they follow the settings live.
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Arc::new(jobs::JobRegistry::default()))
         .manage(recaudio::MicMeterState::default())
         .setup(|app| {
@@ -79,6 +82,7 @@ pub fn run() {
             commands::open_path,
             commands::write_text_file,
             commands::default_output_dir,
+            commands::set_taskbar_icon,
             jobs::start_task,
             jobs::stop_task,
         ])

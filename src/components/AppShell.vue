@@ -3,10 +3,10 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { NSplit, NTab, NTabs } from "naive-ui";
 import { useI18n } from "vue-i18n";
 import { isTauri, onDragDrop, type Point } from "@/lib/tauri";
-import { matchesHotkey } from "@/lib/hotkeys";
+import { matchesHotkey, type HotkeyAction } from "@/lib/hotkeys";
 import { presetById } from "@/lib/presets";
 import { useReport } from "@/lib/useReport";
-import { settings } from "@/stores/settings";
+import { onGlobalHotkeyPress, settings } from "@/stores/settings";
 import {
   bindTaskEvents,
   clearAll,
@@ -137,14 +137,31 @@ function onShortcutCapture(e: KeyboardEvent): void {
 function onShortcut(e: KeyboardEvent): void {
   // Held keys repeat, and a repeated stop must not read as a second click.
   if (e.repeat || e.defaultPrevented || e.isComposing) return;
-  // An open dialog owns the keyboard (the shortcut capture lives in one).
+  if (popupAtKeydown) return;
+  const hits: HotkeyAction[] = [];
+  if (matchesHotkey(e, settings.hotkeyStop)) hits.push("stop");
+  if (matchesHotkey(e, settings.hotkeyStart)) hits.push("start");
+  if (matchesHotkey(e, settings.hotkeyRecStop)) hits.push("recStop");
+  if (matchesHotkey(e, settings.hotkeyRecStart)) hits.push("recStart");
+  if (!hits.length) return;
+  e.preventDefault();
+  runHotkeyActions(hits);
+}
+
+/**
+ * Run what a pressed shortcut stands for — from the in-page keydown and
+ * from system-wide presses (they arrive here even while the window is
+ * minimized or another app is focused). One key can be bound to two slots
+ * (e.g. start and stop): then the state picks — stop wins while tasks run,
+ * start otherwise; the recording pair works the same way. An open dialog
+ * owns the keyboard for both paths.
+ */
+function runHotkeyActions(actions: HotkeyAction[]): void {
   if (ui.settingsOpen || ui.aboutOpen || ui.typeChooserOpen || ui.clearConfirmOpen || taskDialog.presetId !== null)
     return;
-  if (popupAtKeydown) return;
-  const stopHit = matchesHotkey(e, settings.hotkeyStop);
-  const startHit = matchesHotkey(e, settings.hotkeyStart);
-  if (stopHit && (!startHit || isRunning.value)) {
-    e.preventDefault();
+  const wantsStop = actions.includes("stop");
+  const wantsStart = actions.includes("start");
+  if (wantsStop && (!wantsStart || isRunning.value)) {
     // `stopAll` leaves tasks that are already finalizing alone, so a
     // repeated shortcut never sends a second `q` and never escalates to
     // the force stop.
@@ -153,21 +170,18 @@ function onShortcut(e: KeyboardEvent): void {
     if (waiting) warn("messages.stoppingPending");
     return;
   }
-  if (startHit && pendingCount.value > 0) {
-    e.preventDefault();
+  if (wantsStart && pendingCount.value > 0) {
     onStart();
     return;
   }
   // Recording pair: drives the screen recording only (its own key set).
-  const recStopHit = matchesHotkey(e, settings.hotkeyRecStop);
-  const recStartHit = matchesHotkey(e, settings.hotkeyRecStart);
-  if (recStopHit && (!recStartHit || recording.screen)) {
-    e.preventDefault();
+  const wantsRecStop = actions.includes("recStop");
+  const wantsRecStart = actions.includes("recStart");
+  if (wantsRecStop && (!wantsRecStart || recording.screen)) {
     void stopRecording("screen_record", false);
     return;
   }
-  if (recStartHit && !recording.screen) {
-    e.preventDefault();
+  if (wantsRecStart && !recording.screen) {
     void startRecording("screen_record");
   }
 }
@@ -222,6 +236,9 @@ const cleanup: Array<() => void> = [];
 onMounted(async () => {
   window.addEventListener("keydown", onShortcutCapture, true);
   window.addEventListener("keydown", onShortcut);
+  // System-wide presses (window minimized / another app focused) share the
+  // same dispatch as the in-page keydown above.
+  cleanup.push(onGlobalHotkeyPress(runHotkeyActions));
   // The "finished" toast, once the last task of a run ended.
   offIdle = onQueueIdle(batch);
   // Toasts for recordings that ended outside the queue (green = finalized,

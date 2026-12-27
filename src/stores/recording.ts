@@ -98,6 +98,19 @@ function report(result: RecResult): void {
   for (const listener of doneListeners) listener(result);
 }
 
+// ---------- taskbar icon ----------
+
+// The Windows taskbar shows the recording state at a glance: green while
+// either recorder runs, red when the last session failed, app icon otherwise.
+let taskbarFailure = false;
+
+function syncTaskbarIcon(): void {
+  if (!isTauri()) return;
+  const busy = !!(recording.screen || recording.stream);
+  const state = busy ? "recording" : taskbarFailure ? "error" : "default";
+  api.setTaskbarIcon(state).catch(() => undefined);
+}
+
 // ---------- start / stop ----------
 
 let seq = 0;
@@ -197,10 +210,14 @@ export async function startRecording(kind: RecKind): Promise<string | null> {
     await api.startTask({ id, args, outputDir: plan.outputDir, audio });
   } catch (e) {
     setSession(kind, null);
+    taskbarFailure = true;
+    syncTaskbarIcon();
     const text = String(e);
     pushLog(id, "error", text);
     return text;
   }
+  taskbarFailure = false;
+  syncTaskbarIcon();
   return null;
 }
 
@@ -260,7 +277,11 @@ function onDone(event: DoneEvent): void {
     pushLog(session.id, "error", text);
     report({ kind, tone: "error", text, output: "", outputIsMulti: false, endedAt });
   }
+  // Force-stopped recordings (the `killed` branch) count as a stop, not an
+  // error; only a crashed or non-zero exit paints the taskbar red.
+  taskbarFailure = !event.stopped && event.code !== 0;
   setSession(kind, null);
+  syncTaskbarIcon();
 }
 
 /** Subscribe to the ffmpeg done events of recording sessions; browser-safe. */

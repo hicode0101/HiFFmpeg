@@ -1,17 +1,23 @@
 import { reactive } from "vue";
-import { api } from "@/lib/tauri";
+import { api, isTauri, replaceGlobalHotkeys } from "@/lib/tauri";
 import {
   applyTheme,
   normalizeThemeOption,
   type ThemeOption,
 } from "@/lib/theme";
-import { normalizeLangOption, setLanguage, type LangOption } from "@/lib/i18n";
+import { i18n, normalizeLangOption, setLanguage, type LangOption } from "@/lib/i18n";
 import {
   DEFAULT_HOTKEYS,
+  hotkeyLabel,
   normalizeHotkey,
+  toGlobalAccelerator,
   type HotkeyAction,
 } from "@/lib/hotkeys";
+import { pushLog } from "./console";
 import { refreshFfmpeg } from "@/stores/ffmpeg";
+
+const t = (key: string, params?: Record<string, unknown>): string =>
+  i18n.global.t(key, params ?? {});
 
 /** Upper limit for how many FFmpeg tasks may run at the same time. */
 export const MAX_CONCURRENT = 16;
@@ -65,6 +71,8 @@ export async function loadSettings(): Promise<void> {
     // Running outside Tauri (e.g. plain browser) — keep defaults.
   }
   settings.loaded = true;
+  // System-wide hotkeys follow the loaded settings (no-op in the browser).
+  void applyGlobalHotkeys();
 }
 
 async function persistSettings(): Promise<void> {
@@ -120,6 +128,61 @@ export async function updateHotkey(action: HotkeyAction, value: string): Promise
   if (settings[field] === next) return;
   settings[field] = next;
   await persistSettings();
+  void applyGlobalHotkeys();
+}
+
+// ---------- global (system-wide) hotkeys ----------
+
+// The OS delivers registered combos while the window is minimized or
+// another application is focused; the listener lives in the plugin, this
+// module re-registers whenever a shortcut setting changes.
+
+const globalHotkeyListeners = new Set<(actions: HotkeyAction[]) => void>();
+
+/** Be told which actions a system-wide hotkey press stands for. */
+export function onGlobalHotkeyPress(listener: (actions: HotkeyAction[]) => void): () => void {
+  globalHotkeyListeners.add(listener);
+  return () => globalHotkeyListeners.delete(listener);
+}
+
+function emitGlobalHotkeyPress(actions: HotkeyAction[]): void {
+  for (const listener of globalHotkeyListeners) listener(actions);
+}
+
+/** The configured shortcuts, grouped by the key they share (if any). */
+function globalHotkeyBindings(): Array<{ hotkey: string; actions: HotkeyAction[] }> {
+  const entries: Array<[HotkeyAction, string]> = [
+    ["start", settings.hotkeyStart],
+    ["stop", settings.hotkeyStop],
+    ["recStart", settings.hotkeyRecStart],
+    ["recStop", settings.hotkeyRecStop],
+  ];
+  const byHotkey = new Map<string, HotkeyAction[]>();
+  for (const [action, hotkey] of entries) {
+    if (!hotkey) continue;
+    // Bare keys (Esc, F-keys) are handled by the in-page listener only.
+    if (!toGlobalAccelerator(hotkey)) {
+      pushLog(null, "system", t("log.hotkeyLocalOnly", { hotkey: hotkeyLabel(hotkey) }));
+      continue;
+    }
+    const actions = byHotkey.get(hotkey) ?? [];
+    actions.push(action);
+    byHotkey.set(hotkey, actions);
+  }
+  return [...byHotkey].map(([hotkey, actions]) => ({ hotkey, actions }));
+}
+
+/**
+ * Register every configured shortcut system-wide. A combo another program
+ * already owns fails to register and is reported in the console — it keeps
+ * working the old way while the window itself is focused.
+ */
+async function applyGlobalHotkeys(): Promise<void> {
+  if (!isTauri()) return;
+  const failed = await replaceGlobalHotkeys(globalHotkeyBindings(), emitGlobalHotkeyPress);
+  for (const binding of failed) {
+    pushLog(null, "error", t("log.hotkeyConflict", { hotkey: hotkeyLabel(binding.hotkey) }));
+  }
 }
 
 /** Change how many tasks may run at once. Running tasks are never stopped for it. */

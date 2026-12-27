@@ -1229,17 +1229,28 @@ const screenRecord: Preset = {
     }
     args.push("-f", "gdigrab", "-framerate", str(values.framerate, "30"));
     if (!bool(values.drawMouse)) args.push("-draw_mouse", "0");
+    // Stamp frames with the arrival wall clock. gdigrab's nominal frame
+    // counting falls behind real time whenever the encoder lags (frames are
+    // dropped), and the video track would drift against the audio track more
+    // the longer the recording runs. The audio input must NOT get this
+    // option: wallclock stamps hit when ffmpeg reads a packet, and the
+    // video-paced demux loop reads the pipe in bursts — a backlog read in
+    // one gulp stamps a seconds-long span with one instant and corrupts the
+    // audio timeline. Sample-count timestamps (what the WAV demuxer derives
+    // from the byte stream) are inherently real-time because the writer
+    // paces 20 ms chunks, so the audio track never drifts on its own.
+    args.push("-use_wallclock_as_timestamps", "1");
     args.push("-i", "desktop");
     const hasAudio = bool(values.systemAudio) || bool(values.micEnabled);
     if (hasAudio) {
-      // Native capture (loopback + mic, mixed in Rust) streams 48 kHz stereo
-      // f32 into this pipe; the placeholder is swapped for the session pipe
-      // before start. Each input timestamps from its own open, and ffmpeg
-      // opens the inputs back to back, so the residual A/V offset is the
-      // few-ms input-open gap.
-      args.push("-f", "f32le", "-ar", "48000", "-ac", "2", "-i", REC_AUDIO_PIPE);
+      // Native capture (loopback + mic, mixed in Rust) streams this pipe as a
+      // WAV stream of 48 kHz stereo f32 (the Rust side writes the header);
+      // the placeholder is swapped for the session pipe before start. Regular
+      // WAV timestamps pair with the wallclock video above: both timelines
+      // advance at real-time pace, so the mux lines the tracks up.
+      args.push("-f", "wav", "-i", REC_AUDIO_PIPE);
     }
-    args.push("-c:v", "libx264", "-preset", str(values.preset, "fast"));
+    args.push("-fps_mode:v", "vfr", "-c:v", "libx264", "-preset", str(values.preset, "fast"));
     if (str(values.qualityMode, "crf") === "crf") {
       args.push("-crf", String(int(values.crf, 23)));
     } else {

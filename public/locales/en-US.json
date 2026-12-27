@@ -354,6 +354,8 @@
     "patternDetected": "Image sequence detected: {pattern}",
     "queueStart": "Running {count} task(s)",
     "queueEnd": "Finished: {done} succeeded, {failed} failed, {stopped} stopped",
+    "hotkeyConflict": "Global hotkey {hotkey} could not be registered — another program may own it (it still works while the window is focused)",
+    "hotkeyLocalOnly": "{hotkey} has no Ctrl / Alt / Win modifier and only works while the window is focused",
     "taskDone": "Done: {file}",
     "taskStopped": "Stopped by user: {file}",
     "stopping": "Stopping, waiting for FFmpeg to finalize the file (encoders may need a while to flush)…",

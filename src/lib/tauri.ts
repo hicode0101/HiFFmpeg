@@ -1,6 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  register as pluginRegister,
+  unregisterAll as pluginUnregisterAll,
+} from "@tauri-apps/plugin-global-shortcut";
+import { toGlobalAccelerator, type HotkeyAction } from "@/lib/hotkeys";
 
 export interface AppConfig {
   language: string;
@@ -148,7 +153,45 @@ export const api = {
   startTask: (task: TaskSpec) => invoke<void>("start_task", { task }),
   stopTask: (id: string, force = false) =>
     invoke<boolean>("stop_task", { id, force }),
+  /** Swap the Windows taskbar icon while a recording runs or has failed. */
+  setTaskbarIcon: (state: "default" | "recording" | "error") =>
+    invoke<void>("set_taskbar_icon", { state }),
 };
+
+/** One system-wide hotkey: the configured shortcut and what it stands for. */
+export interface GlobalHotkeyBinding {
+  /** Canonical accelerator ("Ctrl+Alt+R"); converted here for the plugin. */
+  hotkey: string;
+  /** The shortcut slots sharing this key; the receiver picks by state. */
+  actions: HotkeyAction[];
+}
+
+/**
+ * Swap the system-wide hotkeys (they fire while the window is minimized or
+ * another app is focused): the current set is dropped and `bindings` is
+ * registered. Returns the bindings that could not be registered — usually
+ * because another program owns the combo. `onPress` runs on every press
+ * with the actions of the pressed key.
+ */
+export async function replaceGlobalHotkeys(
+  bindings: GlobalHotkeyBinding[],
+  onPress: (actions: HotkeyAction[]) => void,
+): Promise<GlobalHotkeyBinding[]> {
+  await pluginUnregisterAll().catch(() => undefined);
+  const failed: GlobalHotkeyBinding[] = [];
+  for (const binding of bindings) {
+    const accelerator = toGlobalAccelerator(binding.hotkey);
+    if (!accelerator) continue;
+    try {
+      await pluginRegister(accelerator, (event) => {
+        if (event.state === "Pressed") onPress(binding.actions);
+      });
+    } catch {
+      failed.push(binding);
+    }
+  }
+  return failed;
+}
 
 /** Subscribe to one line of ffmpeg output. Resolves null outside Tauri. */
 export async function onFfmpegLog(

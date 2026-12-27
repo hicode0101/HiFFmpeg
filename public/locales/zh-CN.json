@@ -354,6 +354,8 @@
     "patternDetected": "已识别图片序列：{pattern}",
     "queueStart": "开始执行 {count} 个任务",
     "queueEnd": "执行结束：成功 {done}，失败 {failed}，停止 {stopped}",
+    "hotkeyConflict": "全局热键 {hotkey} 注册失败，可能已被其它程序占用（窗口聚焦时仍可用）",
+    "hotkeyLocalOnly": "{hotkey} 不含 Ctrl / Alt / Win 修饰键，仅在窗口聚焦时生效",
     "taskDone": "转换完成：{file}",
     "taskStopped": "已手动停止：{file}",
     "stopping": "正在停止，等待 FFmpeg 写完文件（编码器刷帧可能需要一些时间）…",

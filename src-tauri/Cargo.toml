@@ -15,6 +15,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
+# System-wide hotkeys (work while the window is minimized or unfocused).
+tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Microphone capture (recording tab + live level meter).
@@ -24,6 +26,7 @@ cpal = "0.15"
 # Versions must stay in sync with tauri's own WebView2 deps so the COM types unify.
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
+  "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
   "Win32_Security",

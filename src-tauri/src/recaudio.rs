@@ -2,12 +2,16 @@
 //!
 //! The screen-record tab can capture system sound (WASAPI loopback of the
 //! default render device) and/or one microphone (cpal input device). Both
-//! sources are mixed in Rust and streamed through a named pipe as interleaved
-//! 48 kHz stereo f32 samples; the recording's ffmpeg process opens that pipe
-//! as its audio input (`-f f32le -ar 48000 -ac 2 -i \\.\pipe\...`, wallclock
-//! timestamps matching gdigrab's). The writer side is started by [`start`]
-//! when a task carries an audio spec and stopped when the job's [`AudioHandle`]
-//! is dropped (process exit, force kill, window close).
+//! sources are mixed in Rust and streamed through a named pipe as a WAV
+//! stream of interleaved 48 kHz stereo f32 samples (a fixed header followed
+//! by raw samples); the recording's ffmpeg process opens that pipe as its
+//! audio input (`-f wav -i \\.\pipe\...`). The WAV container matters: ffmpeg
+//! derives the audio timestamps from the byte count, and since the writer
+//! paces its chunks in real time those timestamps are inherently real-time —
+//! they line up with the gdigrab video's wallclock stamps without ever
+//! drifting. The writer side is started by [`start`] when a task carries an
+//! audio spec and stopped when the job's [`AudioHandle`] is dropped (process
+//! exit, force kill, window close).
 //!
 //! Separately, [`start_mic_meter`] runs a standalone capture stream on the
 //! chosen microphone to power the recorder tab's live level bar (RMS dBFS,
@@ -35,10 +39,34 @@ const CHUNK_FRAMES: usize = 960;
 /// Queued samples per source (~3 s of 48 kHz mono). ffmpeg's pipe reads are
 /// throttled by its video-paced main loop, so the writer must be allowed to
 /// run far ahead — once this overflows, oldest samples drop and the audio
-/// track falls behind the video.
+/// track develops gaps (dropped samples are never recovered, the timestamps
+/// stay correct but the content is gone).
 const QUEUE_CAP: usize = 288_000;
 /// Floor of the level meter, in dB × 10.
 const LEVEL_FLOOR: i32 = -900;
+
+/// Canonical WAV header announcing the pipe's stream format (48 kHz stereo
+/// f32); chunk sizes are "unknown" so ffmpeg streams it to EOF. The pipe is
+/// served as WAV rather than bare f32le: the WAV demuxer derives packet
+/// timestamps from the byte count, and byte count through this writer is
+/// real time (chunks are paced at 20 ms) — exactly the real-time timeline
+/// the wallclock-stamped gdigrab video pairs with.
+const WAV_HEADER: [u8; 46] = [
+    0x52, 0x49, 0x46, 0x46, // "RIFF"
+    0xF5, 0xFF, 0xFF, 0xFF, // riff size = unknown (0xFFFFFFF5)
+    0x57, 0x41, 0x56, 0x45, // "WAVE"
+    0x66, 0x6D, 0x74, 0x20, // "fmt "
+    0x12, 0x00, 0x00, 0x00, // fmt chunk size 18 (float needs cbSize)
+    0x03, 0x00, // WAVE_FORMAT_IEEE_FLOAT
+    0x02, 0x00, // 2 channels
+    0x80, 0xBB, 0x00, 0x00, // 48000 Hz
+    0x00, 0xDC, 0x05, 0x00, // 48000 * 2 ch * 4 B = 384000 bytes/s
+    0x08, 0x00, // block align: 2 ch * 4 B
+    0x20, 0x00, // 32 bits per sample
+    0x00, 0x00, // cbSize = 0
+    0x64, 0x61, 0x74, 0x61, // "data"
+    0xF5, 0xFF, 0xFF, 0xFF, // data size = unknown
+];
 
 /// What and how to capture for one recording (serde camelCase from the
 /// frontend: `systemAudio`, `micEnabled`, `micDevice`, `micVolume`).
@@ -151,7 +179,8 @@ fn open_pipe(name: &str) -> Result<PipeHandle, String> {
     let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
     // Deep buffers: ffmpeg reads the pipe from its video-paced main loop, so
     // short-term it consumes slower than realtime; a small buffer would make
-    // the writer block, the source queues overflow and audio drop samples.
+    // the writer block, the source queues overflow and audio drop samples
+    // (with wallclock stamps a gap rather than a drift, but still audible).
     const PIPE_BUF: u32 = 512 * 1024; // ~5.5 s of 48 kHz stereo f32
     let handle = unsafe {
         CreateNamedPipeW(
@@ -199,7 +228,18 @@ fn pipe_writer(
     }
     // Capture threads wait for this before pushing: audio starts at the same
     // moment ffmpeg reads it, so wallclock timestamps line up with gdigrab's.
+    // The header goes first — it is what makes ffmpeg treat the pipe as WAV.
     connected.store(true, Ordering::Relaxed);
+    let mut written = 0u32;
+    let header_ok =
+        unsafe { WriteFile(pipe.0, Some(&WAV_HEADER), Some(&mut written), None).is_ok() };
+    if !header_ok {
+        // The reader is gone before the first sample.
+        unsafe {
+            let _ = CloseHandle(pipe.0);
+        }
+        return;
+    }
 
     let mut next = Instant::now();
     let mut buf = vec![0u8; CHUNK_FRAMES * 2 * 4];
