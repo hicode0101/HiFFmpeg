@@ -466,10 +466,10 @@
     "revealOutput": "在资源管理器中显示",
     "working": "处理中…",
     "status": {
-      "pending": "等待",
-      "running": "运行中",
-      "done": "已完成",
-      "failed": "失败",
+      "pending": "等待执行",
+      "running": "执行中",
+      "done": "执行完成",
+      "failed": "执行失败",
       "stopped": "已停止"
     }
   }

@@ -466,9 +466,9 @@
     "revealOutput": "Reveal in Explorer",
     "working": "Working…",
     "status": {
-      "pending": "Queued",
+      "pending": "Waiting",
       "running": "Running",
-      "done": "Done",
+      "done": "Completed",
       "failed": "Failed",
       "stopped": "Stopped"
     }

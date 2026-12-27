@@ -212,6 +212,10 @@ function onRetry(task: Task): void {
           <div v-else class="task-meta" :title="task.path">{{ metaLine(task) }}</div>
         </div>
 
+        <span class="status-badge" :class="task.status" :title="statusLabel(task)">
+          {{ statusLabel(task) }}
+        </span>
+
         <div class="task-actions" @click.stop>
           <template v-if="task.status === 'pending'">
             <NButton
@@ -393,10 +397,40 @@ function onRetry(task: Task): void {
 .task-row.failed .status-icon {
   color: var(--danger);
 }
+.task-row.stopped .status-icon {
+  color: var(--warning);
+}
 @keyframes pulse {
   50% {
     opacity: 0.35;
   }
+}
+
+/* Colored state text at the row's right edge: waiting / running / done / failed / stopped */
+.status-badge {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+}
+.status-badge.running {
+  color: var(--accent);
+  background: var(--accent-subtle-bg);
+}
+.status-badge.done {
+  color: var(--success);
+  background: rgba(15, 123, 15, 0.1);
+}
+.status-badge.failed {
+  color: var(--danger);
+  background: rgba(196, 43, 28, 0.1);
+}
+.status-badge.stopped {
+  color: var(--warning);
+  background: rgba(157, 93, 0, 0.1);
 }
 
 .task-main {
