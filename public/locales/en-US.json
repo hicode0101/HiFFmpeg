@@ -141,6 +141,10 @@
       "name": "Extract audio",
       "desc": "Split the audio track out of a video (-vn), for example to MP3 (-q:a 2) or M4A / AAC / WAV / FLAC."
     },
+    "cutAudio": {
+      "name": "Cut audio",
+      "desc": "Save a time range of an audio file as a new file (-ss / -t / -to). Stream copy (-c copy) is lossless and fast, e.g. MP3 to 1_cut.mp3; re-encoding supports MP3 / AAC and other codecs, bitrate / VBR, sample rate and channels (e.g. -c:a libmp3lame -b:a 192k)."
+    },
     "removeAudio": {
       "name": "Remove audio",
       "desc": "Drop the audio and keep the picture (-an -c:v copy), producing a silent video."
@@ -221,6 +225,10 @@
     "shortest": "End with the shortest stream",
     "shortestHint": "-shortest: stop when the shorter of the audio or video stream ends",
     "audioFormat": "Audio format",
+    "cutAudioMode": "Processing",
+    "cutAudioModeHint": "Stream copy: -ss goes before -i for fast seeking without re-encoding (the output format must be compatible with the source codec). Re-encode: -ss goes after -i and decodes up to the time for sample-exact cuts; format and encoding options can be changed",
+    "bitrateMode": "MP3 rate control",
+    "bitrateModeHint": "Constant bitrate (CBR): -b:a 192k; variable quality (VBR): -q:a 2, where 0 is best and 9 is worst",
     "vbrQuality": "VBR quality",
     "vbrQualityHint": "-q:a: 0 (best) to 9 (worst); 2 is recommended for MP3",
     "watermarkText": "Watermark text",
@@ -316,6 +324,10 @@
     "flipH": "Flip horizontally",
     "flipV": "Flip vertically",
     "autoByFormat": "Auto (by format)",
+    "audioCutCopy": "Stream copy (lossless)",
+    "audioCutEncode": "Re-encode",
+    "rateCbr": "Constant bitrate (CBR)",
+    "rateVbr": "Variable quality (VBR)",
     "pos": {
       "br": "Bottom right",
       "bl": "Bottom left",
@@ -342,7 +354,7 @@
     "outputRequired": "Choose an output file first",
     "patternInvalid": "The pattern must contain %d or %0Nd (like image_%04d.jpg)",
     "patternRequired": "Enter the image file pattern",
-    "startBeyondEnd": "The start time is past the end of the video ({duration})",
+    "startBeyondEnd": "The start time is past the end of the media ({duration})",
     "textRequired": "Enter the watermark text",
     "logoRequired": "Choose the watermark image",
     "urlRequired": "Enter the stream URL"

@@ -141,6 +141,10 @@
       "name": "提取音频",
       "desc": "从视频中分离出音频文件（-vn），例如导出 MP3（-q:a 2）或 M4A / AAC / WAV / FLAC。"
     },
+    "cutAudio": {
+      "name": "截取音频",
+      "desc": "按指定时间段截取音频并另存（-ss / -t / -to）：直接复制（-c copy）无损快速，如 MP3 → 1_cut.mp3；重新编码可用 MP3 / AAC 等编码器、码率 / VBR、采样率与声道（如 -c:a libmp3lame -b:a 192k）。"
+    },
     "removeAudio": {
       "name": "去除音轨",
       "desc": "去掉音频只保留画面（-an -c:v copy），得到无声视频。"
@@ -221,6 +225,10 @@
     "shortest": "以最短流为准",
     "shortestHint": "-shortest：输出在较短的音视频流结束时停止",
     "audioFormat": "音频格式",
+    "cutAudioMode": "处理方式",
+    "cutAudioModeHint": "直接复制：-ss 放在 -i 之前快速定位，不重新编码（输出格式需与源编码兼容）；重新编码：-ss 放在 -i 之后解码到指定时间，逐帧精确，可转换格式并调整编码参数",
+    "bitrateMode": "MP3 码率控制",
+    "bitrateModeHint": "固定码率（CBR）：-b:a 192k；可变质量（VBR）：-q:a 2，0 最好、9 最差",
     "vbrQuality": "VBR 质量",
     "vbrQualityHint": "-q:a：0（最好）到 9（最差），MP3 推荐 2",
     "watermarkText": "水印文字",
@@ -316,6 +324,10 @@
     "flipH": "水平翻转",
     "flipV": "垂直翻转",
     "autoByFormat": "自动（按格式）",
+    "audioCutCopy": "直接复制（无损）",
+    "audioCutEncode": "重新编码",
+    "rateCbr": "固定码率（CBR）",
+    "rateVbr": "可变质量（VBR）",
     "pos": {
       "br": "右下",
       "bl": "左下",
@@ -342,7 +354,7 @@
     "outputRequired": "请先选择输出文件",
     "patternInvalid": "文件名模式必须包含 %d 或 %0Nd（如 image_%04d.jpg）",
     "patternRequired": "请填写图片文件名模式",
-    "startBeyondEnd": "开始时间已超出视频时长（{duration}）",
+    "startBeyondEnd": "开始时间已超出媒体时长（{duration}）",
     "textRequired": "请输入水印文字",
     "logoRequired": "请选择水印图片",
     "urlRequired": "请输入流地址"

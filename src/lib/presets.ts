@@ -177,6 +177,27 @@ const SCALE_OPTS: SelectOption[] = [
 ];
 const FPS_OPTS: SelectOption[] = [KEEP, ...raw(["23.976", "24", "25", "30", "50", "60"])];
 const IMAGE_FORMAT_OPTS = raw(["jpg", "png", "webp"]);
+const AUDIO_FORMAT_OPTS = raw(["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "ac3"]);
+
+/** Encoder picked by "auto (by format)" for each audio container/extension. */
+const AUDIO_FORMAT_CODECS: Record<string, string> = {
+  mp3: "libmp3lame",
+  m4a: "aac",
+  m4b: "aac",
+  aac: "aac",
+  wav: "pcm_s16le",
+  flac: "flac",
+  ogg: "libvorbis",
+  oga: "libvorbis",
+  opus: "libopus",
+  ac3: "ac3",
+  wma: "wmav2",
+  aiff: "pcm_s16be",
+  mka: "libopus",
+};
+
+/** Encoders that take a bitrate (-b:a) or MP3 VBR quality (-q:a). */
+const LOSSY_AUDIO_CODECS = ["libmp3lame", "aac", "libopus", "libvorbis", "ac3", "wmav2"];
 
 // ---------- small helpers ----------
 
@@ -223,11 +244,29 @@ function guardStart(task: BuildInput, start: number): void {
 const effectiveAudioCodec = (values: Values): string => {
   const codec = str(values.codec, "auto");
   if (codec !== "auto") return codec;
-  return (
-    { mp3: "libmp3lame", m4a: "aac", aac: "aac", wav: "pcm_s16le", flac: "flac", ogg: "libvorbis", opus: "libopus", ac3: "ac3" }[
-      str(values.format, "mp3")
-    ] ?? "aac"
-  );
+  return AUDIO_FORMAT_CODECS[str(values.format, "mp3")] ?? "aac";
+};
+
+/** Audio-cut encoder: "auto" follows the chosen output format, or the source extension for "same". */
+const cutAudioCodec = (values: Values, ext: string): string => {
+  const codec = str(values.codec, "auto");
+  if (codec !== "auto") return codec;
+  const format = str(values.format, "same");
+  return AUDIO_FORMAT_CODECS[(format === "same" ? ext : format).toLowerCase()] ?? "aac";
+};
+
+const cutAudioMp3 = (values: Values): boolean =>
+  str(values.codec, "auto") === "libmp3lame" ||
+  (str(values.codec, "auto") === "auto" && str(values.format, "same") === "mp3");
+
+const cutAudioLossy = (values: Values): boolean => {
+  const codec = str(values.codec, "auto");
+  if (codec === "auto") {
+    const format = str(values.format, "same");
+    // "same" may be a lossless source (WAV / FLAC); keep the bitrate visible until the source is known.
+    return format === "same" || LOSSY_AUDIO_CODECS.includes(AUDIO_FORMAT_CODECS[format] ?? "aac");
+  }
+  return LOSSY_AUDIO_CODECS.includes(codec);
 };
 
 // ---------- presets ----------
@@ -696,7 +735,7 @@ const extractAudio: Preset = {
   accepts: "media",
   suffix: "_audio",
   fields: [
-    { key: "format", kind: "select", labelKey: "field.audioFormat", default: "mp3", options: raw(["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "ac3"]) },
+    { key: "format", kind: "select", labelKey: "field.audioFormat", default: "mp3", options: AUDIO_FORMAT_OPTS },
     {
       key: "codec",
       kind: "select",
@@ -748,6 +787,174 @@ const extractAudio: Preset = {
         args.push("-b:a", str(values.abitrate, "192k"));
       }
     }
+    args.push(output);
+    return { args, output };
+  },
+};
+
+const cutAudio: Preset = {
+  id: "cut_audio",
+  category: "audio",
+  icon: "scissors",
+  nameKey: "preset.cutAudio.name",
+  descKey: "preset.cutAudio.desc",
+  input: "files",
+  accepts: "audio",
+  suffix: "_cut",
+  fields: [
+    {
+      key: "mode",
+      kind: "select",
+      labelKey: "field.cutAudioMode",
+      hintKey: "field.cutAudioModeHint",
+      default: "copy",
+      options: [
+        { value: "copy", labelKey: "opt.audioCutCopy" },
+        { value: "encode", labelKey: "opt.audioCutEncode" },
+      ],
+    },
+    { key: "start", kind: "time", labelKey: "field.startTime", default: "00:00:00", placeholder: "00:03:08" },
+    {
+      key: "endMode",
+      kind: "select",
+      labelKey: "field.endMode",
+      hintKey: "field.endModeHint",
+      default: "duration",
+      options: [
+        { value: "duration", labelKey: "opt.byDuration" },
+        { value: "end", labelKey: "opt.byEndTime" },
+      ],
+    },
+    {
+      key: "duration",
+      kind: "time",
+      labelKey: "field.duration",
+      default: "00:01:00",
+      placeholder: "00:02:27",
+      showIf: (v) => str(v.endMode, "duration") === "duration",
+    },
+    {
+      key: "end",
+      kind: "time",
+      labelKey: "field.endTime",
+      default: "00:05:35",
+      placeholder: "00:05:35",
+      showIf: (v) => str(v.endMode, "duration") === "end",
+    },
+    { key: "format", kind: "select", labelKey: "field.outputFormat", default: "same", options: [SAME_SOURCE, ...AUDIO_FORMAT_OPTS] },
+    {
+      key: "codec",
+      kind: "select",
+      labelKey: "field.audioCodec",
+      default: "auto",
+      options: [
+        { value: "auto", labelKey: "opt.autoByFormat" },
+        { value: "libmp3lame", labelKey: "opt.acodec.mp3" },
+        { value: "aac", labelKey: "opt.acodec.aac" },
+        { value: "libopus", labelKey: "opt.acodec.opus" },
+        { value: "libvorbis", labelKey: "opt.acodec.vorbis" },
+        { value: "ac3", labelKey: "opt.acodec.ac3" },
+        { value: "flac", labelKey: "opt.acodec.flac" },
+        { value: "pcm_s16le", labelKey: "opt.acodec.pcm" },
+      ],
+      showIf: (v) => str(v.mode, "copy") === "encode",
+    },
+    {
+      key: "bitrateMode",
+      kind: "select",
+      labelKey: "field.bitrateMode",
+      hintKey: "field.bitrateModeHint",
+      default: "cbr",
+      options: [
+        { value: "cbr", labelKey: "opt.rateCbr" },
+        { value: "vbr", labelKey: "opt.rateVbr" },
+      ],
+      showIf: (v) => str(v.mode, "copy") === "encode" && cutAudioMp3(v),
+    },
+    {
+      key: "abitrate",
+      kind: "select",
+      labelKey: "field.abitrate",
+      default: "192k",
+      options: ABITRATE_OPTS,
+      showIf: (v) =>
+        str(v.mode, "copy") === "encode" &&
+        cutAudioLossy(v) &&
+        !(cutAudioMp3(v) && str(v.bitrateMode, "cbr") === "vbr"),
+    },
+    {
+      key: "vbrQuality",
+      kind: "number",
+      labelKey: "field.vbrQuality",
+      hintKey: "field.vbrQualityHint",
+      default: 2,
+      min: 0,
+      max: 9,
+      showIf: (v) =>
+        str(v.mode, "copy") === "encode" && cutAudioMp3(v) && str(v.bitrateMode, "cbr") === "vbr",
+    },
+    {
+      key: "sampleRate",
+      kind: "select",
+      labelKey: "field.sampleRate",
+      default: "keep",
+      options: [KEEP, ...raw(["8000", "16000", "22050", "44100", "48000"])],
+      advanced: true,
+      showIf: (v) => str(v.mode, "copy") === "encode",
+    },
+    {
+      key: "channels",
+      kind: "select",
+      labelKey: "field.channels",
+      default: "keep",
+      options: [KEEP, ...raw(["1", "2"])],
+      advanced: true,
+      showIf: (v) => str(v.mode, "copy") === "encode",
+    },
+  ],
+  build({ values, task, outDir, overwrite }) {
+    const start = requireTime(values.start, "error.invalidTime");
+    const byEnd = str(values.endMode, "duration") === "end";
+    const end = byEnd ? requireTime(values.end, "error.invalidTime") : 0;
+    const duration = byEnd ? end - start : requireTime(values.duration, "error.invalidDuration");
+    if (duration <= 0) throw new PresetError("error.invalidDuration");
+    guardStart(task, start);
+
+    const format = str(values.format, "same");
+    const ext = format === "same" ? task.ext || "mp3" : format;
+    const output = outputFor(task, outDir, ext, "_cut");
+    const args = [overwriteFlag(overwrite)];
+
+    if (str(values.mode, "copy") !== "encode") {
+      // Stream copy: seek on the input (fast, jumps to the previous packet /
+      // frame boundary) and bound the output with -t; tags and encoding stay
+      // untouched. `-ss` before `-i` resets timestamps, so an end time is
+      // converted to a duration first.
+      args.push(...seekArgs(start), "-i", task.path, "-t", formatClock(duration), "-vn", "-c", "copy");
+      args.push(output);
+      return { args, output };
+    }
+
+    const codec = cutAudioCodec(values, ext);
+    // Re-encoding: seek on the output so everything before `start` is decoded
+    // and discarded — sample-exact, matching the reference command
+    // `-i in.mp3 -ss 00:03:08 -to 00:05:35 -c:a libmp3lame -b:a 192k out.mp3`.
+    args.push("-i", task.path, ...seekArgs(start), "-vn");
+    if (byEnd) {
+      // With output seeking, -to is still on the source timeline.
+      args.push("-to", formatClock(end));
+    } else {
+      args.push("-t", formatClock(duration));
+    }
+    args.push("-c:a", codec);
+    if (codec === "libmp3lame" && str(values.bitrateMode, "cbr") === "vbr") {
+      // LAME VBR quality scale: 0 best .. 9 worst.
+      args.push("-q:a", String(Math.min(9, Math.max(0, int(values.vbrQuality, 2)))));
+    } else if (LOSSY_AUDIO_CODECS.includes(codec)) {
+      args.push("-b:a", str(values.abitrate, "192k"));
+    }
+    if (str(values.sampleRate, "keep") !== "keep") args.push("-ar", str(values.sampleRate, "keep"));
+    if (str(values.channels, "keep") !== "keep") args.push("-ac", str(values.channels, "keep"));
     args.push(output);
     return { args, output };
   },
@@ -1372,6 +1579,7 @@ export const PRESETS: Preset[] = [
   rotate,
   mux,
   extractAudio,
+  cutAudio,
   removeAudio,
   watermark,
   imageWatermark,
