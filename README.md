@@ -18,7 +18,7 @@
 
 ## 简介
 
-一个 Windows 11 Fluent 风格的 FFmpeg 图形界面工具：把常用的格式转换场景整理成**任务类型**，选类型、拖入文件、填参数后加入队列；队列里的任务可以逐个执行，也可以一键全部执行（同时执行的任务数可在设置里调整），每条命令都按 [FFmpeg 官方文档](https://ffmpeg.org/ffmpeg.html) 的标准参数生成，并在界面上完整预览，可直接复制到终端使用。
+一个 FFmpeg 图形界面工具：把常用的格式转换场景整理成**任务类型**，选类型、拖入文件、填参数后加入队列；队列里的任务可以逐个执行，也可以一键全部执行（同时执行的任务数可在设置里调整），每条命令都按 [FFmpeg 官方文档](https://ffmpeg.org/ffmpeg.html) 的标准参数生成，并在界面上完整预览，可直接复制到终端使用。
 
 - **添加 / 拖入文件**：支持文件对话框、文件夹、整窗拖放——拖到某个任务类型上直接打开它的设置对话框，拖到空白处先选任务类型；拖入文件夹会自动展开其中的媒体文件，自动用 ffprobe 读取时长、分辨率、码率
 - **任务类型即图标**：13 个任务类型（转封装、转码、剪辑、旋转、合并、提取音频、去音轨、文字水印、图片水印、GIF、截图、图片合成与自定义命令）以"图标 + 名称"的网格呈现，点击弹出对应的任务设置对话框（输入文件、参数、输出目录、命令预览）
@@ -29,7 +29,6 @@
 - **开始 / 停止快捷键**：任务队列的"开始全部 / 停止全部"快捷键（默认 `Ctrl+Enter` / `Ctrl+Q`，只作用于任务列表）与屏幕录制的"开始录制 / 停止录制"快捷键（默认 `Ctrl+Alt+R` / `Ctrl+Alt+S`）分开配置，在"设置 → 快捷键"里点击输入框直接按键录入，按钮提示和任务菜单右侧都会显示；停止类快捷键只做优雅停止，不会强制结束
 - **FFmpeg 可替换**：二进制放在 `FFmpegBin/` 目录，工具自动查找调用；替换文件即可升级，无需重新打包
 
-> AI 编码助手的项目规范约束见 [AGENTS.md](AGENTS.md)。需求来源与场景清单见 [FFmpeg.docx](FFmpeg.docx)。
 
 ## 🎬 转换场景
 
@@ -148,7 +147,6 @@ git tag v0.2.0 && git push origin v0.2.0
 ```
 HiFFmpeg/
 ├─ FFmpegBin/                      # ★ FFmpeg 二进制（git-ignore，仅保留 README）
-├─ FFmpeg.docx                     # 需求文档：常用转换场景与参考命令
 ├─ index.html                      # Vite 入口 HTML
 ├─ package.json                    # 脚本与依赖
 ├─ vite.config.ts                  # Vite 配置（@ 别名、1521 固定端口、语言包热刷新插件）
@@ -235,7 +233,7 @@ HiFFmpeg/
 
 **新增 Tauri 命令（IPC）**：① `src-tauri/src/commands/mod.rs` 写 `#[tauri::command]`（会阻塞的加 `(async)`，放到线程池执行）→ ② `lib.rs` 的 `invoke_handler!` 注册 → ③ `src/lib/tauri.ts` 的 `api` 对象封装，组件内调用。
 
-**新增设置项**：`config.rs` 字段 → `stores/settings.ts` → `SettingsDialog.vue` 行 → 对应 normalize 函数（四处同步，见 AGENTS.md 第 8 节）。
+**新增设置项**：`config.rs` 字段 → `stores/settings.ts` → `SettingsDialog.vue` 行 → 对应 normalize 函数。
 
 **主题定制**：颜色 / 描边 / 文本 / 阴影 / 圆角等令牌在 `src/styles/global.css` 的 `:root` 与 `[data-theme="dark"]` 两组 CSS 变量中；Naive UI 对应覆盖在 `src/theme/fluent.ts`。两处取值需一致。
 
@@ -243,7 +241,5 @@ HiFFmpeg/
 
 ## 📄 相关文档
 
-- [AGENTS.md](AGENTS.md) — 面向 AI 编码助手的完整项目规范（技术栈约定、质量门槛、目录与命名规则、FFmpeg 约定）
-- [FFmpeg.docx](FFmpeg.docx) — 需求文档与常用场景命令
 - [FFmpeg 官方文档](https://ffmpeg.org/ffmpeg.html) · [ffmpeg-formats](https://ffmpeg.org/ffmpeg-formats.html) · [ffmpeg-filters](https://ffmpeg.org/ffmpeg-filters.html) · [ffmpeg-devices](https://ffmpeg.org/ffmpeg-devices.html)
 - [build.bat](build.bat) — Windows 本地构建脚本用法
