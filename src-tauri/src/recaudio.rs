@@ -112,12 +112,12 @@ pub fn start(app: &tauri::AppHandle, id: &str, spec: &RecAudioSpec) -> Result<Au
     let connected = Arc::new(AtomicBool::new(false));
     let system = Arc::new(Mutex::new(Vec::new()));
     let mic = Arc::new(Mutex::new(Vec::new()));
+    // The mix gain is consumed by the pipe writer (Windows-only today).
+    #[cfg(windows)]
     let gain = spec.mic_volume.clamp(0, 200) as f32 / 100.0;
 
     #[cfg(windows)]
     let pipe = open_pipe(&pipe_name(id))?;
-    #[cfg(not(windows))]
-    let _: Option<PipeHandle> = None;
 
     let mut threads = Vec::new();
     #[cfg(windows)]

@@ -87,8 +87,9 @@ jobs:
           sudo apt-get update
           # 依赖对齐 Tauri v2 官方文档（Ubuntu 22.04）。注意：libappindicator3-dev 与
           # libayatana-appindicator3-dev 互相 Conflicts 且前者已停止维护，同时安装会导致
-          # apt 报 held broken packages（exit 100），只能保留 ayatana 版
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf ffmpeg
+          # apt 报 held broken packages（exit 100），只能保留 ayatana 版。
+          # libasound2-dev 供 cpal → alsa-sys 构建期 pkg-config 查找 ALSA（麦克风采集）
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev patchelf ffmpeg
 
       - name: Install frontend dependencies
         run: npm ci
