@@ -110,8 +110,10 @@ impl Drop for AudioHandle {
 pub fn start(app: &tauri::AppHandle, id: &str, spec: &RecAudioSpec) -> Result<AudioHandle, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let connected = Arc::new(AtomicBool::new(false));
-    let system = Arc::new(Mutex::new(Vec::new()));
-    let mic = Arc::new(Mutex::new(Vec::new()));
+    // Sample queues are typed here: on non-Windows the pipe / system loops
+    // are compiled out and would no longer pin the element type.
+    let system = Arc::new(Mutex::new(Vec::<f32>::new()));
+    let mic = Arc::new(Mutex::new(Vec::<f32>::new()));
     // The mix gain is consumed by the pipe writer (Windows-only today).
     #[cfg(windows)]
     let gain = spec.mic_volume.clamp(0, 200) as f32 / 100.0;
