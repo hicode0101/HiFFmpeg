@@ -8,6 +8,7 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { NButton, NInput, NSwitch } from "naive-ui";
 import { useI18n } from "vue-i18n";
 import { formatCommandLine, withGlobalArgs } from "@/lib/ffargs";
+import { hotkeyLabel } from "@/lib/hotkeys";
 import { splitPath } from "@/lib/paths";
 import { formatDuration } from "@/lib/time";
 import { PresetError, presetById, type PresetField } from "@/lib/presets";
@@ -15,6 +16,7 @@ import { api, pickFolder } from "@/lib/tauri";
 import { useReport } from "@/lib/useReport";
 import { currentValues, presetState } from "@/stores/preset";
 import { recInput, recording, startRecording, stopRecording, type RecKind } from "@/stores/recording";
+import { settings } from "@/stores/settings";
 import CaptureSourcePanel from "./CaptureSourcePanel.vue";
 import FieldRenderer from "./FieldRenderer.vue";
 import Icon from "./Icon.vue";
@@ -30,6 +32,25 @@ const session = computed(() => (props.presetId === "screen_record" ? recording.s
 const running = computed(() => !!session.value);
 const stopping = computed(() => session.value?.status === "stopping");
 const result = computed(() => recording.lastResult[props.presetId] ?? null);
+
+// ---- button tooltips list the tab's bound shortcut ----
+
+// Only the screen recorder owns the recording shortcuts; the stream tab has none.
+const hasHotkeys = computed(() => props.presetId === "screen_record");
+
+/** Tooltip of the start button: the bound shortcut, or nothing while unset. */
+const startTitle = computed(() => {
+  const hotkey = hasHotkeys.value ? hotkeyLabel(settings.hotkeyRecStart) : "";
+  return hotkey ? t("rec.hotkeyTip", { hotkey }) : "";
+});
+
+/** Tooltip of the stop button: the graceful-stop hint plus its shortcut;
+ * while stopping the button force-kills, which no shortcut does. */
+const stopTitle = computed(() => {
+  if (stopping.value) return t("params.forceStopHint");
+  const hotkey = hasHotkeys.value ? hotkeyLabel(settings.hotkeyRecStop) : "";
+  return hotkey ? `${t("rec.stopHint")}\n${t("rec.hotkeyTip", { hotkey })}` : t("rec.stopHint");
+});
 
 /** Not hidden behind the advanced fold and matching its showIf condition. */
 function shown(field: PresetField): boolean {
@@ -184,14 +205,14 @@ function revealResult(): void {
     </div>
 
     <div class="rec-actions">
-      <NButton v-if="!running" type="primary" @click="onMain">
+      <NButton v-if="!running" type="primary" :title="startTitle" @click="onMain">
         <template #icon><Icon name="play" :size="15" /></template>
         {{ t("rec.startBtn") }}
       </NButton>
       <NButton
         v-else
         type="error"
-        :title="stopping ? t('params.forceStopHint') : t('rec.stopHint')"
+        :title="stopTitle"
         @click="onMain"
       >
         <template #icon><Icon name="stop" :size="15" /></template>

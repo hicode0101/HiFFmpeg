@@ -92,6 +92,7 @@
     "startBtn": "Start recording",
     "stopBtn": "Stop recording",
     "stopHint": "Stops gracefully: FFmpeg finalizes the file on its own",
+    "hotkeyTip": "Shortcut: {hotkey}",
     "source": "Source",
     "sourceAll": "All displays",
     "primary": "Primary",

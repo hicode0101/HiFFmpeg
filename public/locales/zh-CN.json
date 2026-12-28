@@ -92,6 +92,7 @@
     "startBtn": "开始录制",
     "stopBtn": "停止录制",
     "stopHint": "优雅停止：等待 FFmpeg 写完文件后自动完成",
+    "hotkeyTip": "快捷键：{hotkey}",
     "source": "来源",
     "sourceAll": "全部屏幕",
     "primary": "主显示器",
