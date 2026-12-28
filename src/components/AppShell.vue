@@ -29,12 +29,14 @@ import {
   startRecording,
   stopRecording,
 } from "@/stores/recording";
+import { inspectFile } from "@/stores/fileInfo";
 import { ui } from "@/stores/ui";
 import TitleBar from "@/components/TitleBar.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import TaskTypeGrid from "@/components/TaskTypeGrid.vue";
 import TaskQueue from "@/components/TaskQueue.vue";
 import RecorderTab from "@/components/RecorderTab.vue";
+import FileInfoTab from "@/components/FileInfoTab.vue";
 import LogConsole from "@/components/LogConsole.vue";
 import StatusBar from "@/components/StatusBar.vue";
 import TypeChooserDialog from "@/components/TypeChooserDialog.vue";
@@ -202,11 +204,34 @@ function report(result: Promise<AddResult> | null): void {
   if (result) void result.then(ignored);
 }
 
-const dropHint = computed(() =>
-  tasks.dropPresetId
+/** A modal owns the drop: files then belong to the dialog, never to the page beneath. */
+function dialogsOpen(): boolean {
+  return (
+    taskDialog.presetId !== null ||
+    ui.typeChooserOpen ||
+    ui.settingsOpen ||
+    ui.aboutOpen ||
+    ui.clearConfirmOpen
+  );
+}
+
+const dropHint = computed(() => {
+  if (ui.tab === "fileinfo" && !dialogsOpen()) return t("app.dropOnFileInfo");
+  return tasks.dropPresetId
     ? t("app.dropOnType", { type: t(presetById(tasks.dropPresetId).nameKey) })
-    : t("app.dropHint"),
-);
+    : t("app.dropHint");
+});
+
+/** Route dropped paths: the file-info tab inspects one file, other pages queue tasks. */
+function routeDrop(paths: string[], position: Point | null): void {
+  if (ui.tab === "fileinfo" && !dialogsOpen()) {
+    if (!paths.length) return;
+    if (paths.length > 1) warn("fileInfo.singleOnly");
+    void inspectFile(paths[0]);
+    return;
+  }
+  report(handleDrop(paths, position));
+}
 
 // ---- plain-browser drag & drop fallback (Tauri delivers drops as events) ----
 function onHtmlDragOver(e: DragEvent): void {
@@ -227,7 +252,7 @@ function onHtmlDrop(e: DragEvent): void {
   tasks.dragging = false;
   tasks.dropPresetId = null;
   const files = Array.from(e.dataTransfer?.files ?? []).map((f) => f.name);
-  report(handleDrop(files, { x: e.clientX, y: e.clientY }));
+  routeDrop(files, { x: e.clientX, y: e.clientY });
 }
 
 let offIdle: (() => void) | null = null;
@@ -272,7 +297,7 @@ onMounted(async () => {
         drop: (paths, position) => {
           tasks.dragging = false;
           tasks.dropPresetId = null;
-          report(handleDrop(paths, position));
+          routeDrop(paths, position);
         },
       });
       if (unlisten) cleanup.push(unlisten);
@@ -318,6 +343,7 @@ onUnmounted(() => {
             <span v-if="openCount" class="tab-count">{{ openCount }}</span>
           </span>
         </NTab>
+        <NTab name="fileinfo">{{ t("tabs.fileInfo") }}</NTab>
         <NTab name="recScreen">{{ t("preset.screenRecord.name") }}</NTab>
         <NTab name="recStream">{{ t("preset.streamRecord.name") }}</NTab>
       </NTabs>
@@ -338,6 +364,7 @@ onUnmounted(() => {
               <TaskTypeGrid grouped :drop-target="tasks.dropPresetId" @select="onTypeSelect" />
             </div>
             <TaskQueue v-show="ui.tab === 'queue'" class="page" />
+            <FileInfoTab v-show="ui.tab === 'fileinfo'" class="page" />
             <RecorderTab v-show="ui.tab === 'recScreen'" preset-id="screen_record" />
             <RecorderTab v-show="ui.tab === 'recStream'" preset-id="stream_record" />
           </div>

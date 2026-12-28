@@ -1,7 +1,7 @@
 import { reactive } from "vue";
 
-/** The main pages of the window: task grid, queue and the two recorders. */
-export type MainTab = "create" | "queue" | "recScreen" | "recStream";
+/** The main pages of the window: task grid, queue, file info and the two recorders. */
+export type MainTab = "create" | "queue" | "fileinfo" | "recScreen" | "recStream";
 
 /** Transient UI state (not persisted). */
 export const ui = reactive({
